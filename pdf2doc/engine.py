@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Optional
 
 from pdf2docx import Converter
 
@@ -25,10 +24,10 @@ class ConversionResult:
 
 def convert(
     input_path: str,
-    output_path: Optional[str] = None,
+    output_path: str | None = None,
     *,
-    start: Optional[int] = None,
-    end: Optional[int] = None,
+    start: int | None = None,
+    end: int | None = None,
 ) -> ConversionResult:
     """Convert a PDF file to a Word (.docx) document.
 
@@ -74,7 +73,7 @@ def convert(
     return ConversionResult(output_path=output_path, pages_converted=pages_converted)
 
 
-def _validate_page_range(start: Optional[int], end: Optional[int], total_pages: int) -> None:
+def _validate_page_range(start: int | None, end: int | None, total_pages: int) -> None:
     if start is not None and start < 0:
         raise ConversionError(f"start page {start} must be 0 or greater.")
 

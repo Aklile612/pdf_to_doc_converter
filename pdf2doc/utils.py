@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-from typing import Optional
 
 
 class ValidationError(Exception):
@@ -35,7 +34,7 @@ def default_output_path(input_path: str) -> str:
     return f"{root}.docx"
 
 
-def resolve_output_path(input_path: str, output_path: Optional[str]) -> str:
+def resolve_output_path(input_path: str, output_path: str | None) -> str:
     """Return output_path if given, otherwise the default derived from
     input_path."""
     return output_path if output_path is not None else default_output_path(input_path)
