@@ -27,6 +27,15 @@ dependencies = [
     "pdf2docx>=0.5.8",
 ]
 
+[project.optional-dependencies]
+dev = [
+    "pytest>=7",
+    "python-docx>=1.0",
+    "ruff>=0.6",
+    "build>=1.0",
+    "twine>=5.0",
+]
+
 [project.urls]
 Homepage = "https://github.com/HenokAsaye/pdf_to_doc_converter"
 Repository = "https://github.com/HenokAsaye/pdf_to_doc_converter"
@@ -40,3 +49,13 @@ path = "pdf2doc/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["pdf2doc"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py38"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
