@@ -1,0 +1,44 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pdf2doc"
+dynamic = ["version"]
+description = "A simple, open-source command-line tool to convert PDF files to Word (.docx) documents."
+readme = "README.md"
+requires-python = ">=3.8"
+license = "MIT"
+authors = [{ name = "HenokAsaye" }]
+keywords = ["pdf", "docx", "word", "converter", "ocr", "cli"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Office/Business",
+    "Topic :: Text Processing :: Markup",
+    "Topic :: Utilities",
+]
+
+# Core runtime dependency: does the heavy lifting of PDF -> DOCX.
+dependencies = [
+    "pdf2docx>=0.5.8",
+]
+
+[project.urls]
+Homepage = "https://github.com/HenokAsaye/pdf_to_doc_converter"
+Repository = "https://github.com/HenokAsaye/pdf_to_doc_converter"
+Issues = "https://github.com/HenokAsaye/pdf_to_doc_converter/issues"
+
+[project.scripts]
+pdf2doc = "pdf2doc.cli:main"
+
+# Single source of truth for the version: pdf2doc/__init__.py
+[tool.hatch.version]
+path = "pdf2doc/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["pdf2doc"]
