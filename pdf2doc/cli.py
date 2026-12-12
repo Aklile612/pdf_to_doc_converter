@@ -6,7 +6,7 @@ import argparse
 import sys
 
 from pdf2doc import __version__
-from pdf2doc.engine import ConversionError, convert
+from pdf2doc.engine import ENGINES, ConversionError, convert
 from pdf2doc.utils import (
     ValidationError,
     check_overwrite,
@@ -46,6 +46,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Overwrite the output file if it already exists.",
     )
     parser.add_argument(
+        "--engine",
+        choices=ENGINES,
+        default="layout",
+        help="Conversion engine: 'layout' rebuilds the page layout (default); "
+        "'pdf2docx' uses the pdf2docx library.",
+    )
+    parser.add_argument(
         "--version",
         action="version",
         version=f"%(prog)s {__version__}",
@@ -66,7 +73,9 @@ def main(argv: list[str] | None = None) -> int:
         output_path = resolve_output_path(args.input, args.output)
         check_overwrite(output_path, args.force)
 
-        result = convert(args.input, output_path, start=args.start, end=args.end)
+        result = convert(
+            args.input, output_path, start=args.start, end=args.end, engine=args.engine
+        )
     except (ValidationError, ConversionError) as exc:
         print(f"pdf2doc: {exc}", file=sys.stderr)
         return 1

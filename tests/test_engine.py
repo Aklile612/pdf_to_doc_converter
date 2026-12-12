@@ -69,3 +69,18 @@ def test_convert_start_after_end_raises_conversion_error(multi_page_pdf, tmp_pat
 
     with pytest.raises(ConversionError, match="before end page"):
         convert(multi_page_pdf, output_path, start=2, end=1)
+
+
+def test_convert_with_pdf2docx_engine(valid_pdf, tmp_path):
+    output_path = str(tmp_path / "pdf2docx.docx")
+
+    result = convert(valid_pdf, output_path, engine="pdf2docx")
+
+    assert result.pages_converted == 1
+    text = "\n".join(p.text for p in Document(output_path).paragraphs)
+    assert "Hello pdf2doc test document." in text
+
+
+def test_convert_unknown_engine_raises_conversion_error(valid_pdf):
+    with pytest.raises(ConversionError, match="Unknown engine"):
+        convert(valid_pdf, engine="magic")
