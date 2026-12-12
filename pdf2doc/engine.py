@@ -1,17 +1,4 @@
-"""Core conversion engine: PDF -> DOCX, backed by the ``pdf2docx`` package.
-
-Implements the public API declared in the issue #1 skeleton: ``convert()``
-and ``ConversionError``. Also introduces ``ConversionResult``, the small
-object ``convert()`` returns so callers can see what happened (output
-path, pages converted), per issue #3's acceptance criteria.
-
-Scope note: this module translates *runtime* failures (a missing, corrupt,
-or password-protected PDF; an out-of-range page request) into one clear
-``ConversionError``. Validating the shape of user input ahead of time
-(does this path exist, does it end in ``.pdf``, would this overwrite an
-existing file) is issue #5's job, in :mod:`pdf2doc.utils`. Wiring this
-function up to command-line flags is issue #4.
-"""
+"""PDF to DOCX conversion engine, backed by the pdf2docx package."""
 
 from __future__ import annotations
 
@@ -24,29 +11,12 @@ from pdf2docx import Converter
 
 
 class ConversionError(Exception):
-    """Raised when a PDF cannot be converted to a Word document.
-
-    Covers cases such as: the file is missing or not a valid PDF, the PDF
-    is corrupt, the PDF is password-protected, or the requested page range
-    does not exist in the document. Carries a human-readable message
-    suitable for showing directly to the user.
-    """
+    """Raised when a PDF cannot be converted to a Word document."""
 
 
 @dataclass(frozen=True)
 class ConversionResult:
-    """What a successful conversion produced.
-
-    Attributes
-    ----------
-    output_path:
-        The path the ``.docx`` file was written to.
-    pages_converted:
-        How many PDF pages were actually converted. May be less than the
-        number requested if pdf2docx had to skip an individual page it
-        could not parse; that page-level detail is logged by pdf2docx
-        itself and is not treated as a fatal error here.
-    """
+    """Result of a successful conversion."""
 
     output_path: str
     pages_converted: int
@@ -61,34 +31,12 @@ def convert(
 ) -> ConversionResult:
     """Convert a PDF file to a Word (.docx) document.
 
-    Parameters
-    ----------
-    input_path:
-        Path to the source PDF file.
-    output_path:
-        Where to write the ``.docx``. If ``None``, defaults to
-        ``input_path`` with its extension replaced by ``.docx`` (e.g.
-        ``report.pdf`` -> ``report.docx``). An existing file at this path
-        is overwritten; refusing to overwrite without an explicit
-        ``--force`` is a CLI-level concern (issue #5), not this
-        function's.
-    start, end:
-        Optional 0-based page range to convert, Python-slice style: page
-        numbering starts at 0 and ``end`` is exclusive. For example
-        ``start=0, end=2`` converts the first two pages. Omit both to
-        convert every page.
+    output_path defaults to input_path with its extension replaced by
+    .docx. start/end select a 0-based, half-open page range (end is
+    exclusive); omit both to convert every page.
 
-    Returns
-    -------
-    ConversionResult
-        The output path written to and how many pages were converted.
-
-    Raises
-    ------
-    ConversionError
-        If the PDF cannot be opened or converted: it is missing, not a
-        valid PDF, corrupt, password-protected, or the requested page
-        range is invalid for this document.
+    Raises ConversionError if the PDF is missing, invalid, corrupt,
+    password-protected, or the page range is out of bounds.
     """
     if output_path is None:
         output_path = _default_output_path(input_path)
@@ -126,23 +74,17 @@ def convert(
 
 
 def _default_output_path(input_path: str) -> str:
-    """Derive a default ``.docx`` path from a PDF path: same location and
-    base name, with the extension replaced by ``.docx``."""
     root, _ext = os.path.splitext(input_path)
     return f"{root}.docx"
 
 
 def _validate_page_range(start: Optional[int], end: Optional[int], total_pages: int) -> None:
-    """Raise ``ConversionError`` if ``start``/``end`` is not a sane,
-    0-based, Python-slice-style range for a document of ``total_pages``
-    pages."""
     if start is not None and start < 0:
         raise ConversionError(f"start page {start} must be 0 or greater.")
 
     if start is not None and start >= total_pages:
         raise ConversionError(
-            f"start page {start} is out of range for this "
-            f"{total_pages}-page document."
+            f"start page {start} is out of range for this {total_pages}-page document."
         )
 
     if end is not None and end > total_pages:
@@ -152,23 +94,11 @@ def _validate_page_range(start: Optional[int], end: Optional[int], total_pages: 
 
     effective_start = start if start is not None else 0
     if end is not None and end <= effective_start:
-        raise ConversionError(
-            f"start page {effective_start} must be before end page {end}."
-        )
+        raise ConversionError(f"start page {effective_start} must be before end page {end}.")
 
 
 class _quiet_pdf2docx_logging:
-    """Context manager that temporarily raises the root logger's level.
-
-    pdf2docx calls ``logging.basicConfig(level=logging.INFO, ...)`` on the
-    *root* logger as an import-time side effect, then logs a line for
-    every page it processes. That is outside our control and not
-    something we want printed by default every time ``convert()`` runs.
-    This only raises the level for the duration of one conversion, and
-    always restores the caller's previous level afterwards, so importing
-    pdf2doc does not permanently change logging behaviour for the rest of
-    the process. (Verbose/progress output is a CLI concern, issue #12.)
-    """
+    """Suppresses pdf2docx's per-page INFO logging for one conversion call."""
 
     def __enter__(self) -> None:
         self._root_logger = logging.getLogger()
