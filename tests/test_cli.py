@@ -68,3 +68,12 @@ def test_main_page_range_flags_are_passed_through(multi_page_pdf, tmp_path):
     exit_code = main([multi_page_pdf, "-o", output_path, "--start", "0", "--end", "2"])
 
     assert exit_code == 0
+
+
+def test_main_engine_flag_selects_pdf2docx(valid_pdf, tmp_path):
+    output_path = str(tmp_path / "out.docx")
+
+    exit_code = main([valid_pdf, "-o", output_path, "--engine", "pdf2docx"])
+
+    assert exit_code == 0
+    assert os.path.exists(output_path)
