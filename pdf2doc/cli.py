@@ -7,6 +7,13 @@ import sys
 from typing import List, Optional
 
 from pdf2doc import __version__
+from pdf2doc.engine import ConversionError, convert
+from pdf2doc.utils import (
+    ValidationError,
+    check_overwrite,
+    resolve_output_path,
+    validate_input_path,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -25,6 +32,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="Output .docx path (default: same name as the input PDF).",
     )
     parser.add_argument(
+        "--start",
+        type=int,
+        help="First page to convert (0-based). Default: the first page.",
+    )
+    parser.add_argument(
+        "--end",
+        type=int,
+        help="Page to stop before (0-based, exclusive). Default: the last page.",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Overwrite the output file if it already exists.",
+    )
+    parser.add_argument(
         "--version",
         action="version",
         version=f"%(prog)s {__version__}",
@@ -40,12 +62,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
-    print(
-        f"pdf2doc {__version__}: conversion is not wired up to the CLI yet.\n"
-        f"Requested: {args.input!r} -> {args.output or '<default .docx>'!r}",
-        file=sys.stderr,
-    )
-    return 1
+    try:
+        validate_input_path(args.input)
+        output_path = resolve_output_path(args.input, args.output)
+        check_overwrite(output_path, args.force)
+
+        result = convert(args.input, output_path, start=args.start, end=args.end)
+    except (ValidationError, ConversionError) as exc:
+        print(f"pdf2doc: {exc}", file=sys.stderr)
+        return 1
+
+    print(f"Converted {result.pages_converted} page(s) to '{result.output_path}'.")
+    return 0
 
 
 if __name__ == "__main__":

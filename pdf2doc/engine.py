@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import logging
-import os
 from dataclasses import dataclass
 from typing import Optional
 
 from pdf2docx import Converter
+
+from pdf2doc.utils import default_output_path
 
 
 class ConversionError(Exception):
@@ -39,7 +40,7 @@ def convert(
     password-protected, or the page range is out of bounds.
     """
     if output_path is None:
-        output_path = _default_output_path(input_path)
+        output_path = default_output_path(input_path)
 
     try:
         converter = Converter(input_path)
@@ -71,11 +72,6 @@ def convert(
         converter.close()
 
     return ConversionResult(output_path=output_path, pages_converted=pages_converted)
-
-
-def _default_output_path(input_path: str) -> str:
-    root, _ext = os.path.splitext(input_path)
-    return f"{root}.docx"
 
 
 def _validate_page_range(start: Optional[int], end: Optional[int], total_pages: int) -> None:
