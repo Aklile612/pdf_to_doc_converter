@@ -2,7 +2,8 @@ name: Release
 
 # Publishing a GitHub release tagged vX.Y.Z uploads that version to PyPI.
 # Running this workflow by hand publishes to TestPyPI instead, as a dry run.
-# Both use PyPI trusted publishing; see docs/RELEASING.md for the one-time setup.
+# Both authenticate with an API token stored as a repository secret; see
+# docs/RELEASING.md for the one-time setup.
 on:
   release:
     types: [published]
@@ -80,9 +81,15 @@ jobs:
     environment:
       name: testpypi
       url: https://test.pypi.org/project/pdf2doc/
-    permissions:
-      id-token: write
     steps:
+      - name: Check the TestPyPI token is set
+        env:
+          TOKEN: ${{ secrets.TEST_PYPI_API_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Add a TEST_PYPI_API_TOKEN repository secret; see docs/RELEASING.md"
+            exit 1
+          fi
       - uses: actions/download-artifact@v4
         with:
           name: dist
@@ -90,6 +97,7 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           repository-url: https://test.pypi.org/legacy/
+          password: ${{ secrets.TEST_PYPI_API_TOKEN }}
           skip-existing: true
 
   publish-pypi:
@@ -99,11 +107,19 @@ jobs:
     environment:
       name: pypi
       url: https://pypi.org/project/pdf2doc/
-    permissions:
-      id-token: write
     steps:
+      - name: Check the PyPI token is set
+        env:
+          TOKEN: ${{ secrets.PYPI_API_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Add a PYPI_API_TOKEN repository secret; see docs/RELEASING.md"
+            exit 1
+          fi
       - uses: actions/download-artifact@v4
         with:
           name: dist
           path: dist
       - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          password: ${{ secrets.PYPI_API_TOKEN }}
