@@ -1,0 +1,152 @@
+# Architecture
+
+This guide explains how pdf2doc turns a PDF into a `.docx`, what each module
+does, and where to make a change. Read it before your first contribution.
+
+## Overview
+
+```
+pdf2doc input.pdf
+   │
+   ▼
+cli.py ──► validation.py      check paths, --force
+   │
+   ▼
+api.convert() ──► open + check the PDF, work out the page range
+   │
+   ▼
+engines/ registry ──► the selected Engine
+                        ├── layout_engine.py   (default)  ──► layout/
+                        └── pdf2docx_engine.py (optional extra)
+```
+
+- **`cli.py`** parses arguments and prints results. It contains no conversion
+  logic.
+- **`api.py`** is the public Python API (`pdf2doc.convert`). It opens the PDF,
+  rejects invalid, encrypted, or out-of-range input with a `ConversionError`,
+  and hands the open document to an engine.
+- **`engines/`** maps engine names to implementations of the `Engine`
+  protocol in `engines/base.py`. The CLI's `--engine` choices come from this
+  registry.
+- **`layout/`** is the default engine: pdf2doc's own layout reconstruction.
+  Most contributions land here.
+
+## The layout engine
+
+The layout engine is a pipeline of three steps. Each step is a set of plain
+functions. Data passes between steps only as the dataclasses in
+`layout/model.py`.
+
+```
+PDF page ──extract──► PageContent ──analyze──► PageLayout ──render──► .docx
+            (spans, rules,          (paragraphs, tables,
+             pictures, tables)       rules, pictures; spacing,
+                                     page breaks)
+```
+
+`layout/pipeline.py` is the only module that knows all three steps. It runs:
+
+1. **extract** each page to a `PageContent`;
+2. find the document's margins from where content sits on every page;
+3. **analyze** each page into a `PageLayout` of blocks and assign vertical
+   spacing;
+4. **paginate**: decide where Word needs a hard page break and rejoin
+   paragraphs the PDF split across pages;
+5. **render** all pages into one `.docx`.
+
+### Module map
+
+| Module | Responsibility |
+| --- | --- |
+| `layout/model.py` | Every data type passed between steps, plus measurements of how Word lays out text (`DESCENT`, `CELL_PADDING`, ...). |
+| `layout/config.py` | `LayoutConfig`: every tuning threshold, documented. |
+| `layout/fonts.py` | PDF font name → Word font family, bold/italic, icon and symbol fonts. |
+| `layout/geometry.py` | Small shared geometry helpers. |
+| `layout/extract/text.py` | Text spans, split at link boundaries; markers for icon-only links. |
+| `layout/extract/drawings.py` | Horizontal rules, underlines, and the strokes that outline tables. |
+| `layout/extract/tables.py` | Bordered tables: grid, merged cells, and the text in each cell. |
+| `layout/extract/images.py` | Raster images. |
+| `layout/extract/metadata.py` | Title, author, and dates from the PDF's metadata. |
+| `layout/analyze/rows.py` | Spans → visual lines (rows) → horizontally separated segments; bullets. |
+| `layout/analyze/paragraphs.py` | Rows → paragraphs; alignment, indents, tab stops, line pitch. |
+| `layout/analyze/rules.py` | Rules → paragraph bottom borders or standalone rule blocks. |
+| `layout/analyze/tables.py` | Paragraphs inside each table cell. |
+| `layout/analyze/spacing.py` | Space-before for each block, so it lands at its PDF position. |
+| `layout/analyze/pagination.py` | Page extents, bottom margin, hard breaks, joining split paragraphs. |
+| `layout/render/document.py` | Document defaults, fonts, page geometry, properties, reproducible save. |
+| `layout/render/text.py` | Paragraphs, runs, and hyperlinks. |
+| `layout/render/table.py` | Tables. |
+| `layout/render/graphics.py` | Pictures and standalone rules. |
+| `layout/render/oxml.py` | WordprocessingML that python-docx has no API for. |
+
+### Dependency rules
+
+- `extract` and `analyze` never import from `render`, and `extract` never
+  imports from `analyze`.
+- Every step may use `model`, `config`, `fonts`, and `geometry`.
+- Only `pipeline.py` imports all three steps.
+- `extract` is the only step that reads the PDF (PyMuPDF), and `render` is the
+  only step that writes Word (python-docx). That is what lets `analyze` be
+  unit-tested with plain dataclasses.
+
+`tests/unit/test_architecture.py` checks these rules, so a change that breaks
+them fails CI.
+
+### Coordinates and units
+
+All coordinates are PDF points (1/72 inch) with the origin at the top-left of
+the page. Thresholds in `LayoutConfig` are either points or multiples of the
+font size, and each field's docstring says which.
+
+### Tuning thresholds
+
+Do not add numbers to the code that decide *whether* something is a
+paragraph, a bullet, a tab stop, and so on. Add a field to `LayoutConfig`
+with a docstring instead, and pass `config` to the function that needs it.
+Numbers that describe Word itself, not a judgement about the PDF, belong as
+named constants in `model.py`.
+
+## Where to make a change
+
+**A new engine** (for example OCR, #8)
+1. Create `pdf2doc/engines/<name>_engine.py` with a class that has `name`,
+   `description`, and `convert(document, input_path, output_path, pages)`.
+2. Register an instance in `pdf2doc/engines/__init__.py`.
+3. If it needs extra packages, add an optional extra to `pyproject.toml`,
+   import them inside `convert`, and raise `ConversionError` with an install
+   hint when they are missing (see `pdf2docx_engine.py`).
+
+**Something new to extract** (for example text colour from fills)
+- Add the field to the relevant dataclass in `model.py`, fill it in the
+  matching `extract/` module, and use it in `analyze/` or `render/`.
+
+**A new layout rule** (for example detecting headings)
+- Add the logic to the `analyze/` module that owns the concept, add any
+  thresholds to `LayoutConfig`, and add unit tests that build model objects
+  with `tests/factories.py`.
+
+**A change in how something is written to Word**
+- Change the matching `render/` module. If python-docx has no API for it, add
+  a helper to `render/oxml.py`, and keep elements in schema order.
+
+## Reproducibility
+
+- Converting the same PDF twice gives byte-identical output.
+  `render/document.py` saves every zip entry with a fixed timestamp, and
+  document properties come from the PDF rather than the clock.
+- `uv.lock` pins every dependency. CI, the Docker image, and `uv sync` all
+  install from it, and CI fails if it is out of date.
+- PyMuPDF 2.x needs Python 3.11 or newer, so on Python 3.10 the lock installs
+  PyMuPDF 1.28. CI tests both.
+
+## Tests
+
+| Location | What it covers |
+| --- | --- |
+| `tests/unit/` | One step at a time, using model objects built by `tests/factories.py`. Fast; no PDF involved. |
+| `tests/integration/` | The API, CLI, engines, and full PDF → `.docx` conversions using PDFs built in code (`tests/pdfs.py`). |
+| `tests/integration/test_snapshots.py` | Converts each document in `tests/samples.py` and compares a readable description of the result with `tests/snapshots/`. |
+
+When a change alters the output on purpose, run `pytest --update-snapshots`
+and commit the updated snapshots, so the change is visible in review. To
+cover a new kind of layout, add a builder to `tests/samples.py`.
