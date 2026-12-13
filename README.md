@@ -43,36 +43,45 @@ pip install "pdf2doc[pdf2docx]"
 
 ```bash
 docker build -t pdf2doc .
-docker run --rm -v "$PWD":/data pdf2doc /data/input.pdf
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/data pdf2doc /data/input.pdf
 ```
 
-## Development
+`--user` lets the container write the `.docx` into your folder as you.
 
-Dependency versions are pinned in `uv.lock`, so every contributor and CI run
-uses exactly the same packages. With [uv](https://docs.astral.sh/uv/):
+## Troubleshooting
+
+- **The text looks right but lines wrap differently.** The PDF uses a font
+  that isn't installed, so Word substitutes a similar one. Install the font
+  (its name is in Word's font box) and reopen the file.
+- **The output is empty or missing text.** The PDF is probably a scan: its
+  pages are images with no text layer. OCR support is planned (#8).
+- **"is password-protected".** Remove the password with the tool that created
+  the PDF, then convert again.
+- **"The 'pdf2docx' engine needs the optional pdf2docx package".** Install
+  the extra: `pip install "pdf2doc[pdf2docx]"`.
+- **Docker: "Permission denied" writing the output.** Add
+  `--user "$(id -u):$(id -g)"` to `docker run`, as shown above.
+- **Something else looks wrong.** Open a
+  [bug report](https://github.com/HenokAsaye/pdf_to_doc_converter/issues/new/choose)
+  with the command you ran and, if you can share it, the PDF.
+
+## Contributing
+
+Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) for
+setup and workflow, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how
+the code is organised. Quick reference:
 
 ```bash
-uv sync --extra dev --extra pdf2docx   # create .venv from uv.lock
-uv run pytest                          # run tests
+uv sync --extra dev --extra pdf2docx   # exact versions from uv.lock
+uv run pre-commit install              # lint and format on every commit
+uv run pytest                          # all tests
 uv run pytest tests/unit               # fast tests of single layout steps
 uv run pytest --update-snapshots       # record an intended output change
-uv run ruff check .                    # lint
-uv run ruff format .                   # format
 ```
 
-After changing dependencies in `pyproject.toml`, run `uv lock` and commit the
-updated `uv.lock`. CI fails if the lock file is out of date.
-
-Without uv, `pip install -e ".[dev,pdf2docx]"` also works, but installs the
-latest matching versions instead of the locked ones.
-
-Converting the same PDF twice gives byte-identical `.docx` files, so an output
-change always means the code or a dependency changed.
-
-`tests/snapshots/` holds a readable description of the converted output of
-each sample document in `tests/samples.py`. If your change alters the output,
-the snapshot test shows the difference; if the change is intended, update the
-snapshots and commit them with your change so reviewers can see it.
+Converting the same PDF twice gives byte-identical `.docx` files, and
+`tests/snapshots/` records the expected output of each sample document, so
+any change in output shows up in review.
 
 ## License
 
