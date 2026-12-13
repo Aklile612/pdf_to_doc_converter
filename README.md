@@ -54,6 +54,8 @@ uses exactly the same packages. With [uv](https://docs.astral.sh/uv/):
 ```bash
 uv sync --extra dev --extra pdf2docx   # create .venv from uv.lock
 uv run pytest                          # run tests
+uv run pytest tests/unit               # fast tests of single layout steps
+uv run pytest --update-snapshots       # record an intended output change
 uv run ruff check .                    # lint
 uv run ruff format .                   # format
 ```
@@ -66,6 +68,11 @@ latest matching versions instead of the locked ones.
 
 Converting the same PDF twice gives byte-identical `.docx` files, so an output
 change always means the code or a dependency changed.
+
+`tests/snapshots/` holds a readable description of the converted output of
+each sample document in `tests/samples.py`. If your change alters the output,
+the snapshot test shows the difference; if the change is intended, update the
+snapshots and commit them with your change so reviewers can see it.
 
 ## License
 
