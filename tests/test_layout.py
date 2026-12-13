@@ -6,7 +6,7 @@ from docx import Document
 from docx.enum.text import WD_LINE_SPACING, WD_PARAGRAPH_ALIGNMENT, WD_TAB_ALIGNMENT
 from docx.oxml.ns import qn
 
-from pdf2doc.engine import convert
+from pdf2doc.api import convert
 from pdf2doc.layout.fonts import clean_text, resolve_font
 
 LEFT, RIGHT, SIZE, PITCH = 72.0, 540.0, 11.0, 14.0
