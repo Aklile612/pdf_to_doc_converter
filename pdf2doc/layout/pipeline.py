@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Sequence
+from typing import BinaryIO
 
 import pymupdf
 
@@ -26,10 +27,11 @@ _DEFAULT_BODY = BodyFont(family="Calibri", size=11.0)
 def build_docx(
     document: pymupdf.Document,
     page_indexes: Sequence[int],
-    output_path: str,
+    output: str | BinaryIO,
     config: LayoutConfig = DEFAULT_CONFIG,
 ) -> int:
-    """Convert the given pages of document to output_path; return the page count."""
+    """Convert the given pages of document to output (a path or a writable
+    binary stream); return the page count."""
     contents = [extract_page(document[index], config) for index in page_indexes]
     extents = [page_extent(content) for content in contents]
     found = [extent for extent in extents if extent is not None]
@@ -51,7 +53,7 @@ def build_docx(
         font_classes=_font_classes(contents),
         info=read_info(document),
     )
-    render(pages, setup, output_path, config)
+    render(pages, setup, output, config)
     return len(pages)
 
 
