@@ -1,0 +1,78 @@
+from __future__ import annotations
+
+import inspect
+import io
+import os
+from pathlib import Path
+
+import pytest
+from docx import Document
+
+from pdf2doc import Converter, parse
+
+
+def _text(docx) -> str:
+    return "\n".join(p.text for p in Document(docx).paragraphs)
+
+
+def test_converter_writes_next_to_the_pdf_by_default(valid_pdf):
+    with Converter(valid_pdf) as converter:
+        result = converter.convert()
+
+    assert result.output_path == os.path.splitext(valid_pdf)[0] + ".docx"
+    assert "Hello pdf2doc test document." in _text(result.output_path)
+
+
+def test_converter_from_stream_can_convert_more_than_once(multi_page_pdf, tmp_path):
+    with open(multi_page_pdf, "rb") as stream:
+        converter = Converter(stream=stream)
+    first, second = tmp_path / "first.docx", io.BytesIO()
+
+    converter.convert(first, start=0, end=1)
+    converter.convert(second, pages=[2])
+    converter.close()
+
+    assert "Page 1 content" in _text(first)
+    assert "Page 3 content" in _text(io.BytesIO(second.getvalue()))
+
+
+def test_converter_pages_take_precedence_over_start(multi_page_pdf, tmp_path):
+    result = Converter(multi_page_pdf).convert(tmp_path / "out.docx", 0, None, [1])
+
+    assert result.pages_converted == 1
+    assert "Page 2 content" in _text(tmp_path / "out.docx")
+
+
+@pytest.mark.parametrize("arguments", [{}, {"pdf_file": "a.pdf", "stream": b"%PDF"}])
+def test_converter_needs_exactly_one_source(arguments):
+    with pytest.raises(ValueError, match="exactly one"):
+        Converter(**arguments)
+
+
+def test_parse_takes_pdf2docx_positional_arguments(encrypted_pdf, tmp_path):
+    output = tmp_path / "out.docx"
+
+    result = parse(encrypted_pdf, str(output), "secret123", 0, None)
+
+    assert result.pages_converted == 1
+    assert "secret" in _text(output)
+
+
+def test_signatures_match_pdf2docx():
+    pdf2docx = pytest.importorskip("pdf2docx")
+
+    def names(function, skip_self=False):
+        parameters = list(inspect.signature(function).parameters.values())
+        return [
+            p.name for p in parameters[1 if skip_self else 0 :] if p.kind is p.POSITIONAL_OR_KEYWORD
+        ]
+
+    assert names(parse) == names(pdf2docx.parse)
+    assert names(Converter.convert, True) == names(pdf2docx.Converter.convert, True)
+    assert names(Converter.__init__, True) == names(pdf2docx.Converter.__init__, True)
+
+
+def test_parse_accepts_path_objects(valid_pdf, tmp_path):
+    result = parse(Path(valid_pdf), tmp_path / "out.docx")
+
+    assert result.pages_converted == 1
