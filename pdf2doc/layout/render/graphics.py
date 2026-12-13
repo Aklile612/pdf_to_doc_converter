@@ -1,0 +1,48 @@
+"""Pictures and standalone horizontal rules."""
+
+from __future__ import annotations
+
+from io import BytesIO
+
+from docx.enum.text import WD_LINE_SPACING
+from docx.image.exceptions import UnrecognizedImageError
+from docx.shared import Pt
+
+from pdf2doc.layout.model import RULE_LINE, PictureBlock, RuleBlock
+from pdf2doc.layout.render.oxml import bottom_border
+
+
+def render_picture(document, block: PictureBlock) -> None:
+    paragraph = document.add_paragraph()
+    fmt = paragraph.paragraph_format
+    fmt.space_before = Pt(block.space_before)
+    fmt.space_after = Pt(0)
+    if block.left_indent:
+        fmt.left_indent = Pt(block.left_indent)
+    if block.page_break_before:
+        fmt.page_break_before = True
+    picture = block.picture
+    try:
+        paragraph.add_run().add_picture(
+            BytesIO(picture.data),
+            width=Pt(picture.x1 - picture.x0),
+            height=Pt(picture.y1 - picture.y0),
+        )
+    except UnrecognizedImageError:
+        return
+
+
+def render_rule(document, block: RuleBlock) -> None:
+    paragraph = document.add_paragraph()
+    fmt = paragraph.paragraph_format
+    fmt.space_before = Pt(block.space_before)
+    fmt.space_after = Pt(0)
+    fmt.line_spacing = Pt(RULE_LINE)
+    fmt.line_spacing_rule = WD_LINE_SPACING.EXACTLY
+    if block.left_indent:
+        fmt.left_indent = Pt(block.left_indent)
+    if block.right_indent:
+        fmt.right_indent = Pt(block.right_indent)
+    if block.page_break_before:
+        fmt.page_break_before = True
+    bottom_border(paragraph, block.rule, 0.0)
