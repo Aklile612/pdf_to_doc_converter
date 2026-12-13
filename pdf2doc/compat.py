@@ -1,0 +1,91 @@
+"""Drop-in replacements for pdf2docx's Converter and parse.
+
+They take the same arguments in the same order, so code written for pdf2docx
+switches to pdf2doc by changing only the import:
+
+    from pdf2doc import Converter, parse
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from types import TracebackType
+
+from pdf2doc.api import ConversionResult, DocxTarget, PdfSource, convert
+from pdf2doc.engines import DEFAULT_ENGINE
+from pdf2doc.layout import DEFAULT_CONFIG, LayoutConfig
+
+__all__ = ["Converter", "parse"]
+
+
+class Converter:
+    """Convert one PDF, given as pdf_file (a path) or stream (bytes or a
+    binary stream), possibly several times with different pages."""
+
+    def __init__(
+        self,
+        pdf_file: PdfSource | None = None,
+        password: str | None = None,
+        stream: bytes | None = None,
+        *,
+        engine: str = DEFAULT_ENGINE,
+        config: LayoutConfig = DEFAULT_CONFIG,
+    ) -> None:
+        if (pdf_file is None) == (stream is None):
+            raise ValueError("Pass exactly one of pdf_file or stream.")
+        source = pdf_file if pdf_file is not None else stream
+        if hasattr(source, "read"):
+            source = source.read()
+        self._source = source
+        self._password = password
+        self._engine = engine
+        self._config = config
+
+    def convert(
+        self,
+        docx_filename: DocxTarget | None = None,
+        start: int = 0,
+        end: int | None = None,
+        pages: Iterable[int] | None = None,
+    ) -> ConversionResult:
+        """Write the PDF as .docx to docx_filename (a path or a binary
+        stream). Choose pages with start/end (0-based, end exclusive) or with
+        a list of page indexes in pages, which takes precedence."""
+        if pages is not None:
+            start, end = None, None
+        return convert(
+            self._source,
+            docx_filename,
+            start=start,
+            end=end,
+            pages=pages,
+            password=self._password,
+            engine=self._engine,
+            config=self._config,
+        )
+
+    def close(self) -> None:
+        """Kept for pdf2docx compatibility; there is nothing to release."""
+
+    def __enter__(self) -> Converter:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.close()
+
+
+def parse(
+    pdf_file: PdfSource,
+    docx_file: DocxTarget | None = None,
+    password: str | None = None,
+    start: int = 0,
+    end: int | None = None,
+    pages: Iterable[int] | None = None,
+) -> ConversionResult:
+    """Convert pdf_file to docx_file in one call, like pdf2docx.parse."""
+    return Converter(pdf_file, password).convert(docx_file, start, end, pages)
