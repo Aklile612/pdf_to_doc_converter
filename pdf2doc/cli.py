@@ -42,6 +42,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Page to stop before (0-based, exclusive). Default: the last page.",
     )
     parser.add_argument(
+        "--password",
+        help="Password of an encrypted PDF.",
+    )
+    parser.add_argument(
         "--force",
         action="store_true",
         help="Overwrite the output file if it already exists.",
@@ -75,7 +79,12 @@ def main(argv: list[str] | None = None) -> int:
         check_overwrite(output_path, args.force)
 
         result = convert(
-            args.input, output_path, start=args.start, end=args.end, engine=args.engine
+            args.input,
+            output_path,
+            start=args.start,
+            end=args.end,
+            password=args.password,
+            engine=args.engine,
         )
     except (ValidationError, ConversionError) as exc:
         print(f"pdf2doc: {exc}", file=sys.stderr)
