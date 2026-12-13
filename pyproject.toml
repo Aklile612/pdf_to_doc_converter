@@ -5,17 +5,17 @@ build-backend = "hatchling.build"
 [project]
 name = "pdf2doc"
 dynamic = ["version"]
-description = "A simple, open-source command-line tool to convert PDF files to Word (.docx) documents."
+description = "Convert PDF to editable Word (.docx) documents that keep the PDF's layout. A library and CLI, usable in place of pdf2docx."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 authors = [{ name = "HenokAsaye" }]
-keywords = ["pdf", "docx", "word", "converter", "ocr", "cli"]
+keywords = ["pdf", "docx", "word", "converter", "pdf-to-word", "pdf2docx", "layout", "cli"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
+    "Intended Audience :: Developers",
     "Intended Audience :: End Users/Desktop",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
@@ -25,8 +25,10 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Topic :: Office/Business",
+    "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Text Processing :: Markup",
     "Topic :: Utilities",
+    "Typing :: Typed",
 ]
 
 dependencies = [
@@ -51,6 +53,8 @@ dev = [
 Homepage = "https://github.com/HenokAsaye/pdf_to_doc_converter"
 Repository = "https://github.com/HenokAsaye/pdf_to_doc_converter"
 Issues = "https://github.com/HenokAsaye/pdf_to_doc_converter/issues"
+Documentation = "https://github.com/HenokAsaye/pdf_to_doc_converter#readme"
+Changelog = "https://github.com/HenokAsaye/pdf_to_doc_converter/blob/main/CHANGELOG.md"
 
 [project.scripts]
 pdf2doc = "pdf2doc.cli:main"
@@ -60,6 +64,9 @@ path = "pdf2doc/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["pdf2doc"]
+
+[tool.hatch.build.targets.sdist]
+include = ["pdf2doc", "tests", "docs", "README.md", "CHANGELOG.md", "LICENSE"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

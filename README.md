@@ -1,6 +1,8 @@
 # pdf2doc
 
 [![CI](https://github.com/HenokAsaye/pdf_to_doc_converter/actions/workflows/ci.yml/badge.svg)](https://github.com/HenokAsaye/pdf_to_doc_converter/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/pdf2doc)](https://pypi.org/project/pdf2doc/)
+[![Python](https://img.shields.io/pypi/pyversions/pdf2doc)](https://pypi.org/project/pdf2doc/)
 
 Convert PDF files to editable Word (`.docx`) documents that keep the PDF's
 layout. pdf2doc is a Python library and a command-line tool, and works as a
@@ -15,12 +17,25 @@ the PDF and is easy to edit.
 
 > **Status:** early development (0.x). The API may still change before 1.0.
 
-## Install (from source)
+## Install
 
 Requires Python 3.10 or newer.
 
 ```bash
-pip install -e .
+pip install pdf2doc
+```
+
+This installs both the `pdf2doc` Python package and the `pdf2doc` command.
+To also install the optional pdf2docx engine:
+
+```bash
+pip install "pdf2doc[pdf2docx]"
+```
+
+To install the latest development version from source:
+
+```bash
+pip install git+https://github.com/HenokAsaye/pdf_to_doc_converter.git
 ```
 
 ## Python usage
@@ -147,8 +162,8 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/data pdf2doc /data/input.p
 
 ## Contributing
 
-Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) for
-setup and workflow, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how
+Contributions are welcome. Start with [CONTRIBUTING.md](https://github.com/HenokAsaye/pdf_to_doc_converter/blob/main/CONTRIBUTING.md) for
+setup and workflow, and [docs/ARCHITECTURE.md](https://github.com/HenokAsaye/pdf_to_doc_converter/blob/main/docs/ARCHITECTURE.md) for how
 the code is organised. Quick reference:
 
 ```bash
@@ -165,4 +180,4 @@ any change in output shows up in review.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/HenokAsaye/pdf_to_doc_converter/blob/main/LICENSE)
