@@ -4,6 +4,7 @@ tab stops, and line spacing."""
 from __future__ import annotations
 
 import statistics
+from itertools import pairwise
 
 from pdf2doc.layout.config import LayoutConfig
 from pdf2doc.layout.model import DEFAULT_PITCH, Paragraph, Row, Segment, TabStop
@@ -62,7 +63,7 @@ def continues(
 
 def line_pitch(rows: list[Row]) -> float:
     """The typical distance between consecutive baselines."""
-    return statistics.median(b.baseline - a.baseline for a, b in zip(rows, rows[1:]))
+    return statistics.median(b.baseline - a.baseline for a, b in pairwise(rows))
 
 
 def _wrapped(previous: Row, row: Row, right: float, config: LayoutConfig) -> bool:
