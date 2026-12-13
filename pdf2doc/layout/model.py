@@ -1,0 +1,291 @@
+"""Data passed between the layout steps.
+
+extract produces PageContent; analyze turns it into a PageLayout of blocks;
+render writes PageLayouts to a .docx. All coordinates are PDF points with the
+origin at the top-left of the page.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Union
+
+from pdf2doc.layout.fonts import FontInfo
+
+DESCENT = 0.21
+"""Fraction of the font size that Word places below the baseline."""
+DEFAULT_PITCH = 1.2
+"""Line pitch (x font size) of a single line whose spacing the PDF cannot show."""
+CELL_PADDING = 5.4
+"""Word's default left and right table cell padding."""
+MAX_BORDER_SPACE = 31.0
+"""Largest gap Word allows between a paragraph and its border."""
+RULE_LINE = 1.0
+"""Line height of the empty paragraph that carries a standalone rule."""
+
+
+# Extraction
+
+
+@dataclass
+class Span:
+    """A run of text with uniform formatting at a known position."""
+
+    text: str
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+    baseline: float
+    size: float
+    font: FontInfo
+    color: str | None
+    superscript: bool = False
+    link: str | None = None
+    underline: bool = False
+
+    @property
+    def center_x(self) -> float:
+        return (self.x0 + self.x1) / 2
+
+    @property
+    def center_y(self) -> float:
+        return (self.y0 + self.y1) / 2
+
+
+@dataclass
+class Rule:
+    """A thin horizontal line drawn on the page."""
+
+    x0: float
+    x1: float
+    y: float
+    thickness: float
+    color: str | None
+
+
+@dataclass
+class Picture:
+    """A raster image placed on the page."""
+
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+    data: bytes
+
+
+@dataclass
+class TableCell:
+    """One (possibly merged) cell of a bordered table."""
+
+    row: int
+    col: int
+    row_span: int
+    col_span: int
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+    spans: list[Span] = field(default_factory=list)
+
+
+@dataclass
+class TableBox:
+    """A bordered table: grid edges and its cells."""
+
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+    col_edges: list[float]
+    row_edges: list[float]
+    cells: list[TableCell]
+
+
+@dataclass
+class PageContent:
+    """Everything extracted from one page."""
+
+    width: float
+    height: float
+    spans: list[Span]
+    rules: list[Rule]
+    pictures: list[Picture]
+    tables: list[TableBox]
+
+
+# Analysis
+
+
+@dataclass
+class Segment:
+    """Spans on one row that read as a single run of text."""
+
+    spans: list[Span]
+
+    @property
+    def x0(self) -> float:
+        return self.spans[0].x0
+
+    @property
+    def x1(self) -> float:
+        return self.spans[-1].x1
+
+    @property
+    def text(self) -> str:
+        return "".join(s.text for s in self.spans)
+
+
+@dataclass
+class Row:
+    """One visual line of text, split into horizontally separated segments."""
+
+    segments: list[Segment]
+    baseline: float
+    size: float
+    bullet: Span | None = None
+
+    @property
+    def x0(self) -> float:
+        return self.segments[0].x0
+
+    @property
+    def x1(self) -> float:
+        return self.segments[-1].x1
+
+    @property
+    def text(self) -> str:
+        return " ".join(seg.text for seg in self.segments)
+
+
+@dataclass
+class TabStop:
+    position: float
+    align: str
+
+
+@dataclass
+class Paragraph:
+    rows: list[Row]
+    is_bullet: bool
+    alignment: str = "left"
+    left_indent: float = 0.0
+    first_line_indent: float = 0.0
+    tab_stops: list[TabStop] = field(default_factory=list)
+    line_pitch: float = 0.0
+    space_before: float = 0.0
+    border: Rule | None = None
+    border_space: float = 0.0
+    page_break_before: bool = False
+
+    @property
+    def size(self) -> float:
+        return self.rows[0].size
+
+    @property
+    def first_baseline(self) -> float:
+        return self.rows[0].baseline
+
+    @property
+    def last_baseline(self) -> float:
+        return self.rows[-1].baseline
+
+    @property
+    def top(self) -> float:
+        return self.first_baseline - self.line_pitch + DESCENT * self.size
+
+    @property
+    def height(self) -> float:
+        extra = self.border_space + self.border.thickness if self.border else 0.0
+        return len(self.rows) * self.line_pitch + extra
+
+
+@dataclass
+class TableBlock:
+    table: TableBox
+    cells: dict[tuple[int, int], list[Paragraph]]
+    space_before: float = 0.0
+    page_break_before: bool = False
+
+    @property
+    def top(self) -> float:
+        return self.table.y0
+
+    @property
+    def height(self) -> float:
+        return self.table.y1 - self.table.y0
+
+
+@dataclass
+class PictureBlock:
+    picture: Picture
+    left_indent: float
+    space_before: float = 0.0
+    page_break_before: bool = False
+
+    @property
+    def top(self) -> float:
+        return self.picture.y0
+
+    @property
+    def height(self) -> float:
+        return self.picture.y1 - self.picture.y0
+
+
+@dataclass
+class RuleBlock:
+    rule: Rule
+    left_indent: float
+    right_indent: float
+    space_before: float = 0.0
+    page_break_before: bool = False
+
+    @property
+    def top(self) -> float:
+        return self.rule.y - RULE_LINE
+
+    @property
+    def height(self) -> float:
+        return RULE_LINE + self.rule.thickness
+
+
+Block = Union[Paragraph, TableBlock, PictureBlock, RuleBlock]
+
+
+@dataclass
+class PageLayout:
+    width: float
+    height: float
+    blocks: list[Block]
+    break_before: bool = True
+
+
+# Document
+
+
+@dataclass(frozen=True)
+class Margins:
+    left: float
+    right: float
+    top: float
+    bottom: float
+
+
+@dataclass(frozen=True)
+class BodyFont:
+    family: str
+    size: float
+
+
+@dataclass(frozen=True)
+class DocumentSetup:
+    """Document-wide settings the renderer applies to every page.
+
+    font_classes maps each font family to Word's family class ("swiss",
+    "roman", "modern"), so Word picks a similar fallback when it is missing.
+    """
+
+    margins: Margins
+    body: BodyFont
+    font_classes: dict[str, str]
