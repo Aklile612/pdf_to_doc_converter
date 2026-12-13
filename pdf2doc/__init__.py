@@ -1,7 +1,23 @@
-"""pdf2doc - convert PDF files to Word (.docx) documents."""
+"""pdf2doc - convert PDF files to editable Word (.docx) documents that keep
+the PDF's layout.
+
+    import pdf2doc
+
+    pdf2doc.convert("report.pdf", "report.docx")
+"""
 
 from pdf2doc.api import ConversionError, ConversionResult, convert
+from pdf2doc.compat import Converter, parse
+from pdf2doc.layout import LayoutConfig
 
 __version__ = "0.1.0"
 
-__all__ = ["convert", "ConversionError", "ConversionResult", "__version__"]
+__all__ = [
+    "ConversionError",
+    "ConversionResult",
+    "Converter",
+    "LayoutConfig",
+    "__version__",
+    "convert",
+    "parse",
+]
