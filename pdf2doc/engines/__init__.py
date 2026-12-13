@@ -6,12 +6,12 @@ an instance of it below.
 
 from __future__ import annotations
 
-from pdf2doc.engines.base import Engine
+from pdf2doc.engines.base import ConversionJob, Engine
 from pdf2doc.engines.layout_engine import LayoutEngine
 from pdf2doc.engines.pdf2docx_engine import Pdf2DocxEngine
 from pdf2doc.errors import ConversionError
 
-__all__ = ["DEFAULT_ENGINE", "Engine", "engine_names", "get_engine", "register"]
+__all__ = ["DEFAULT_ENGINE", "ConversionJob", "Engine", "engine_names", "get_engine", "register"]
 
 DEFAULT_ENGINE = "layout"
 
