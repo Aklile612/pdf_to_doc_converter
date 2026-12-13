@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import os
+import sys
 
 import pytest
 from docx import Document
 
-from pdf2doc.engine import ConversionError, ConversionResult, convert
+from pdf2doc.api import ConversionError, ConversionResult, convert
 
 
 def test_convert_valid_pdf_with_default_output_path(valid_pdf):
@@ -72,6 +73,7 @@ def test_convert_start_after_end_raises_conversion_error(multi_page_pdf, tmp_pat
 
 
 def test_convert_with_pdf2docx_engine(valid_pdf, tmp_path):
+    pytest.importorskip("pdf2docx")
     output_path = str(tmp_path / "pdf2docx.docx")
 
     result = convert(valid_pdf, output_path, engine="pdf2docx")
@@ -84,3 +86,12 @@ def test_convert_with_pdf2docx_engine(valid_pdf, tmp_path):
 def test_convert_unknown_engine_raises_conversion_error(valid_pdf):
     with pytest.raises(ConversionError, match="Unknown engine"):
         convert(valid_pdf, engine="magic")
+
+
+def test_convert_pdf2docx_engine_without_package_explains_how_to_install(
+    valid_pdf, tmp_path, monkeypatch
+):
+    monkeypatch.setitem(sys.modules, "pdf2docx", None)
+
+    with pytest.raises(ConversionError, match=r"pip install 'pdf2doc\[pdf2docx\]'"):
+        convert(valid_pdf, str(tmp_path / "out.docx"), engine="pdf2docx")
