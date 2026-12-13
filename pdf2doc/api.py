@@ -2,76 +2,174 @@
 
 from __future__ import annotations
 
+import os
+from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import BinaryIO, TypeAlias
 
 import pymupdf
 
-from pdf2doc.engines import DEFAULT_ENGINE, get_engine
+from pdf2doc.engines import DEFAULT_ENGINE, ConversionJob, get_engine
 from pdf2doc.errors import ConversionError
+from pdf2doc.layout import DEFAULT_CONFIG, LayoutConfig
 from pdf2doc.validation import default_output_path
 
-__all__ = ["ConversionError", "ConversionResult", "convert"]
+__all__ = ["ConversionError", "ConversionResult", "DocxTarget", "PdfSource", "convert"]
+
+PdfSource: TypeAlias = str | os.PathLike[str] | bytes | bytearray | memoryview | BinaryIO
+"""A PDF given as a file path, its raw bytes, or a readable binary stream."""
+
+DocxTarget: TypeAlias = str | os.PathLike[str] | BinaryIO
+"""Where to write the .docx: a file path or a writable binary stream."""
 
 
 @dataclass(frozen=True)
 class ConversionResult:
     """Result of a successful conversion."""
 
-    output_path: str
+    output_path: str | None
+    """The .docx path, or None when the output was written to a stream."""
     pages_converted: int
 
 
+@dataclass(frozen=True)
+class _Pdf:
+    path: str | None
+    data: bytes | None
+
+    @property
+    def label(self) -> str:
+        return f"'{self.path}'" if self.path is not None else "The PDF"
+
+
 def convert(
-    input_path: str,
-    output_path: str | None = None,
+    source: PdfSource,
+    target: DocxTarget | None = None,
     *,
     start: int | None = None,
     end: int | None = None,
+    pages: Iterable[int] | None = None,
+    password: str | None = None,
     engine: str = DEFAULT_ENGINE,
+    config: LayoutConfig = DEFAULT_CONFIG,
 ) -> ConversionResult:
-    """Convert a PDF file to a Word (.docx) document.
+    """Convert a PDF to a Word (.docx) document.
 
-    output_path defaults to input_path with its extension replaced by
-    .docx. start/end select a 0-based, half-open page range (end is
-    exclusive); omit both to convert every page. engine names a registered
-    engine (see pdf2doc.engines).
+    source is a PDF path, its bytes, or a readable binary stream. target is
+    the .docx path or a writable binary stream; it defaults to the source
+    path with a .docx extension, and is required when source is not a path.
 
-    Raises ConversionError if the PDF is missing, invalid, corrupt,
-    password-protected, the page range is out of bounds, or the engine is
-    unknown or unavailable.
+    Choose pages either with start/end, a 0-based half-open range (end is
+    exclusive), or with pages, a collection of 0-based page indexes. Omit all
+    three to convert every page. password opens an encrypted PDF. engine
+    names a registered engine (see pdf2doc.engines), and config tunes the
+    layout engine.
+
+    Raises ConversionError if the PDF cannot be opened or converted, the
+    password is missing or wrong, the pages are out of range, or the engine
+    is unknown or unavailable. Raises TypeError or ValueError for invalid
+    arguments.
     """
     selected = get_engine(engine)
-    if output_path is None:
-        output_path = default_output_path(input_path)
+    if pages is not None and (start is not None or end is not None):
+        raise ValueError("Pass either pages or start/end, not both.")
+    pdf = _load(source)
+    output = _output(target, pdf)
+    document = _open(pdf)
 
     try:
-        document = pymupdf.open(input_path)
-    except Exception as exc:
-        raise ConversionError(f"Could not open '{input_path}' as a PDF: {exc}") from exc
-
-    try:
-        if not document.is_pdf:
-            raise ConversionError(f"'{input_path}' is not a PDF document.")
-        if document.needs_pass:
-            raise ConversionError(
-                f"'{input_path}' is password-protected. "
-                "Password-protected PDFs are not supported yet."
-            )
-
-        total_pages = document.page_count
-        _validate_page_range(start, end, total_pages)
-        pages = range(start or 0, total_pages if end is None else end)
-        pages_converted = selected.convert(document, input_path, output_path, pages)
+        _unlock(document, pdf, password)
+        indexes = _select_pages(document.page_count, start, end, pages)
+        job = ConversionJob(
+            document=document,
+            pages=indexes,
+            output=output,
+            source=pdf.path if pdf.path is not None else pdf.data,
+            password=password,
+            config=config,
+        )
+        pages_converted = selected.convert(job)
     except ConversionError:
         raise
     except Exception as exc:
-        raise ConversionError(
-            f"Failed to convert '{input_path}' to '{output_path}': {exc}"
-        ) from exc
+        destination = f"'{output}'" if isinstance(output, str) else "the output stream"
+        raise ConversionError(f"Failed to convert {pdf.label} to {destination}: {exc}") from exc
     finally:
         document.close()
 
+    output_path = output if isinstance(output, str) else None
     return ConversionResult(output_path=output_path, pages_converted=pages_converted)
+
+
+def _load(source: PdfSource) -> _Pdf:
+    if isinstance(source, (str, os.PathLike)):
+        return _Pdf(path=os.fspath(source), data=None)
+    if isinstance(source, (bytes, bytearray, memoryview)):
+        return _Pdf(path=None, data=bytes(source))
+    if hasattr(source, "read"):
+        data = source.read()
+        if isinstance(data, bytes):
+            return _Pdf(path=None, data=data)
+    raise TypeError(
+        f"source must be a path, bytes, or a binary stream, not {type(source).__name__}"
+    )
+
+
+def _output(target: DocxTarget | None, pdf: _Pdf) -> str | BinaryIO:
+    if target is None:
+        if pdf.path is None:
+            raise ValueError("target is required when the PDF is given as bytes or a stream.")
+        return default_output_path(pdf.path)
+    if isinstance(target, (str, os.PathLike)):
+        return os.fspath(target)
+    if hasattr(target, "write"):
+        return target
+    raise TypeError(f"target must be a path or a binary stream, not {type(target).__name__}")
+
+
+def _open(pdf: _Pdf) -> pymupdf.Document:
+    try:
+        if pdf.path is not None:
+            document = pymupdf.open(pdf.path)
+        else:
+            document = pymupdf.open(stream=pdf.data, filetype="pdf")
+    except Exception as exc:
+        where = f"'{pdf.path}'" if pdf.path is not None else "the given data"
+        raise ConversionError(f"Could not open {where} as a PDF: {exc}") from exc
+    if not document.is_pdf:
+        document.close()
+        raise ConversionError(f"{pdf.label} is not a PDF document.")
+    return document
+
+
+def _unlock(document: pymupdf.Document, pdf: _Pdf, password: str | None) -> None:
+    if not document.needs_pass:
+        return
+    if password is None:
+        raise ConversionError(
+            f"{pdf.label} is password-protected. Pass its password "
+            "(password=... in Python, --password on the command line)."
+        )
+    if not document.authenticate(password):
+        raise ConversionError(f"Wrong password for {pdf.label}.")
+
+
+def _select_pages(
+    total_pages: int, start: int | None, end: int | None, pages: Iterable[int] | None
+) -> list[int]:
+    if pages is None:
+        _validate_page_range(start, end, total_pages)
+        return list(range(start or 0, total_pages if end is None else end))
+
+    selected = sorted(set(pages))
+    if not selected:
+        raise ConversionError("pages is empty; give at least one page index.")
+    for page in selected:
+        if not 0 <= page < total_pages:
+            raise ConversionError(
+                f"page {page} is out of range for this {total_pages}-page document."
+            )
+    return selected
 
 
 def _validate_page_range(start: int | None, end: int | None, total_pages: int) -> None:
