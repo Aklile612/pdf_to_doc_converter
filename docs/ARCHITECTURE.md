@@ -6,30 +6,42 @@ does, and where to make a change. Read it before your first contribution.
 ## Overview
 
 ```
-pdf2doc input.pdf
-   │
-   ▼
-cli.py ──► validation.py      check paths, --force
-   │
-   ▼
-api.convert() ──► open + check the PDF, work out the page range
-   │
-   ▼
+pdf2doc input.pdf        pdf2doc.convert(...)      pdf2doc.Converter / parse
+   │                            │                         │
+   ▼                            │                         │
+cli.py ──► validation.py        │                compat.py (pdf2docx-style API)
+   │                            │                         │
+   └────────────────────────────┼─────────────────────────┘
+                                ▼
+api.convert() ──► read the source, open + unlock the PDF, choose the pages
+                                │
+                                ▼  ConversionJob
 engines/ registry ──► the selected Engine
                         ├── layout_engine.py   (default)  ──► layout/
                         └── pdf2docx_engine.py (optional extra)
 ```
 
-- **`cli.py`** parses arguments and prints results. It contains no conversion
-  logic.
-- **`api.py`** is the public Python API (`pdf2doc.convert`). It opens the PDF,
-  rejects invalid, encrypted, or out-of-range input with a `ConversionError`,
-  and hands the open document to an engine.
+- **`cli.py`** parses arguments and prints results. It checks paths with
+  `validation.py` and contains no conversion logic.
+- **`api.py`** is the public Python API (`pdf2doc.convert`). It accepts a PDF
+  path, bytes, or binary stream and a `.docx` path or binary stream. It opens
+  the PDF, unlocks it with the password, and resolves `start`/`end` or `pages`
+  into a list of page indexes. Problems the user can act on raise
+  `ConversionError`; invalid arguments raise `TypeError` or `ValueError`.
+- **`compat.py`** provides `Converter` and `parse` with pdf2docx's argument
+  names and order, as thin wrappers around `api.convert`. Keep them in step
+  with pdf2docx; `tests/integration/test_compat.py` compares the signatures.
 - **`engines/`** maps engine names to implementations of the `Engine`
-  protocol in `engines/base.py`. The CLI's `--engine` choices come from this
-  registry.
+  protocol in `engines/base.py`. An engine receives one `ConversionJob`
+  holding the open document, the page indexes, the output, the original
+  source and password, and the `LayoutConfig`. The CLI's `--engine` choices
+  come from this registry.
 - **`layout/`** is the default engine: pdf2doc's own layout reconstruction.
   Most contributions land here.
+
+Everything exported from `pdf2doc/__init__.py` is public API: `convert`,
+`Converter`, `parse`, `ConversionResult`, `ConversionError`, `LayoutConfig`.
+Changing how these behave is a breaking change for library users.
 
 ## The layout engine
 
@@ -110,7 +122,9 @@ named constants in `model.py`.
 
 **A new engine** (for example OCR, #8)
 1. Create `pdf2doc/engines/<name>_engine.py` with a class that has `name`,
-   `description`, and `convert(document, input_path, output_path, pages)`.
+   `description`, and `convert(job)`, taking a `ConversionJob` and returning
+   the number of pages converted. If the engine needs a new option, add a
+   field to `ConversionJob` and a matching argument to `api.convert`.
 2. Register an instance in `pdf2doc/engines/__init__.py`.
 3. If it needs extra packages, add an optional extra to `pyproject.toml`,
    import them inside `convert`, and raise `ConversionError` with an install
