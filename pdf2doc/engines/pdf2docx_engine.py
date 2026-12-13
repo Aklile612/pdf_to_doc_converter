@@ -6,8 +6,7 @@ import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-import pymupdf
-
+from pdf2doc.engines.base import ConversionJob
 from pdf2doc.errors import ConversionError
 
 INSTALL_HINT = "pip install 'pdf2doc[pdf2docx]'"
@@ -17,9 +16,7 @@ class Pdf2DocxEngine:
     name = "pdf2docx"
     description = f"uses the pdf2docx library (install with: {INSTALL_HINT})"
 
-    def convert(
-        self, document: pymupdf.Document, input_path: str, output_path: str, pages: range
-    ) -> int:
+    def convert(self, job: ConversionJob) -> int:
         try:
             from pdf2docx import Converter
         except ImportError as exc:
@@ -28,10 +25,13 @@ class Pdf2DocxEngine:
                 f"Install it with: {INSTALL_HINT}"
             ) from exc
 
-        converter = Converter(input_path)
+        if isinstance(job.source, str):
+            converter = Converter(job.source, password=job.password)
+        else:
+            converter = Converter(stream=job.source, password=job.password)
         try:
             with _quiet_logging():
-                converter.convert(output_path, start=pages.start, end=pages.stop)
+                converter.convert(job.output, pages=list(job.pages))
             return sum(1 for page in converter.pages if page.finalized)
         finally:
             converter.close()

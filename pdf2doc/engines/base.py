@@ -2,9 +2,30 @@
 
 from __future__ import annotations
 
-from typing import Protocol
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import BinaryIO, Protocol
 
 import pymupdf
+
+from pdf2doc.layout import DEFAULT_CONFIG, LayoutConfig
+
+
+@dataclass(frozen=True)
+class ConversionJob:
+    """Everything an engine needs for one conversion."""
+
+    document: pymupdf.Document
+    """The PDF, already opened and, if encrypted, authenticated."""
+    pages: Sequence[int]
+    """0-based indexes of the pages to convert, in ascending order."""
+    output: str | BinaryIO
+    """Where to write the .docx: a file path or a writable binary stream."""
+    source: str | bytes
+    """The PDF's path or raw bytes, for engines that need to reopen it."""
+    password: str | None = None
+    config: LayoutConfig = DEFAULT_CONFIG
+    """Thresholds for the layout engine; other engines may ignore them."""
 
 
 class Engine(Protocol):
@@ -13,11 +34,9 @@ class Engine(Protocol):
     description: str
     """One-line summary shown in the CLI help."""
 
-    def convert(
-        self, document: pymupdf.Document, input_path: str, output_path: str, pages: range
-    ) -> int:
-        """Write the given pages of document (opened from input_path) to
-        output_path as .docx and return how many pages were converted.
+    def convert(self, job: ConversionJob) -> int:
+        """Write job.pages of job.document to job.output as .docx and return
+        how many pages were converted.
 
         Raise pdf2doc.errors.ConversionError for problems the user can act on.
         """

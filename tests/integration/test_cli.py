@@ -80,3 +80,19 @@ def test_main_engine_flag_selects_pdf2docx(valid_pdf, tmp_path):
 
     assert exit_code == 0
     assert os.path.exists(output_path)
+
+
+def test_main_password_opens_encrypted_pdf(encrypted_pdf, tmp_path):
+    output_path = str(tmp_path / "out.docx")
+
+    exit_code = main([encrypted_pdf, "-o", output_path, "--password", "secret123"])
+
+    assert exit_code == 0
+    assert os.path.exists(output_path)
+
+
+def test_main_encrypted_pdf_without_password_explains_the_option(encrypted_pdf, capsys):
+    exit_code = main([encrypted_pdf])
+
+    assert exit_code != 0
+    assert "--password" in capsys.readouterr().err

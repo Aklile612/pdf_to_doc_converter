@@ -2,12 +2,18 @@
 
 [![CI](https://github.com/HenokAsaye/pdf_to_doc_converter/actions/workflows/ci.yml/badge.svg)](https://github.com/HenokAsaye/pdf_to_doc_converter/actions/workflows/ci.yml)
 
-A simple, open-source command-line tool to convert PDF files to Word (`.docx`)
-documents.
+Convert PDF files to editable Word (`.docx`) documents that keep the PDF's
+layout. pdf2doc is a Python library and a command-line tool, and works as a
+drop-in replacement for [pdf2docx](https://github.com/ArtifexSoftware/pdf2docx)'s
+`Converter` and `parse`.
 
-> **Status:** early development. OCR for scanned PDFs, batch conversion, and
-> full documentation are tracked in the project
-> [issues](https://github.com/HenokAsaye/pdf_to_doc_converter/issues).
+Instead of placing text in floating frames, pdf2doc rebuilds each page as
+normal Word paragraphs. It keeps alignment, indents, tab-aligned columns (such
+as dates on the right), real bullets, line spacing, rules under headings,
+links, bordered tables, and the PDF's page breaks, so the result looks like
+the PDF and is easy to edit.
+
+> **Status:** early development (0.x). The API may still change before 1.0.
 
 ## Install (from source)
 
@@ -17,26 +23,100 @@ Requires Python 3.10 or newer.
 pip install -e .
 ```
 
-## Usage
+## Python usage
+
+```python
+import pdf2doc
+
+pdf2doc.convert("report.pdf")  # writes report.docx
+pdf2doc.convert("report.pdf", "out/report.docx")  # choose the output
+pdf2doc.convert("report.pdf", "part.docx", start=0, end=5)  # pages 0-4
+pdf2doc.convert("report.pdf", "some.docx", pages=[0, 2, 7])  # chosen pages
+pdf2doc.convert("secret.pdf", "secret.docx", password="...")
+```
+
+The input can be a path, the PDF's bytes, or a binary stream, and the output
+can be a path or a binary stream, for example in a web service:
+
+```python
+import io
+import pdf2doc
+
+output = io.BytesIO()
+result = pdf2doc.convert(pdf_bytes, output)
+docx_bytes = output.getvalue()
+print(result.pages_converted)
+```
+
+Errors the user can act on (unreadable PDF, wrong password, pages out of
+range) raise `pdf2doc.ConversionError`.
+
+To tune how the layout is interpreted, pass a `LayoutConfig`. Every threshold
+is documented in `pdf2doc/layout/config.py`:
+
+```python
+from pdf2doc import LayoutConfig, convert
+
+convert("report.pdf", config=LayoutConfig(segment_gap=2.0))
+```
+
+### Migrating from pdf2docx
+
+`pdf2doc.Converter` and `pdf2doc.parse` take the same arguments in the same
+order as pdf2docx's, so only the import changes:
+
+```python
+# from pdf2docx import Converter, parse
+from pdf2doc import Converter, parse
+
+parse("report.pdf", "report.docx", start=0, end=3)
+
+cv = Converter("report.pdf")
+cv.convert("report.docx", pages=[0, 2])
+cv.close()
+```
+
+pdf2docx's extra keyword options (such as `multi_processing`) are not
+supported, and passing them raises `TypeError`. `convert` returns a
+`ConversionResult` with `output_path` and `pages_converted`.
+
+## Command line
 
 ```bash
 pdf2doc input.pdf                       # writes input.docx
 pdf2doc input.pdf -o output.docx        # choose the output path
 pdf2doc input.pdf --start 0 --end 5     # convert only pages 0-4
+pdf2doc input.pdf --password SECRET     # open an encrypted PDF
 pdf2doc input.pdf --force               # overwrite an existing output file
 pdf2doc input.pdf --engine pdf2docx     # use the pdf2docx engine (see below)
 ```
 
-The default `layout` engine rebuilds each page as editable Word paragraphs:
-it keeps alignment, tab-aligned columns (such as dates on the right), bullets,
-line spacing, rules, links, and bordered tables, and it places page breaks
-where the PDF has them. If a font used in the PDF isn't installed, Word
-substitutes a similar one, so lines may wrap a little differently.
+If a font used in the PDF isn't installed, Word substitutes a similar one, so
+lines may wrap a little differently.
 
-The `pdf2docx` engine is optional and needs an extra install:
+## Current limitations
+
+The layout engine is new. It does not yet handle:
+
+- **Scanned PDFs**: pages that are only images produce no text (OCR is
+  planned, #8).
+- **Multi-column pages**: side-by-side columns come out as tab-separated
+  lines, not Word columns.
+- **Tables without borders**: only tables with drawn borders become Word
+  tables.
+- **Floating images and text boxes**: they are placed inline, in reading
+  order.
+- **Headers and footers**: repeated page headers and footers stay in the body
+  text.
+- **Rotated or vertical text**: it is skipped.
+- **Fonts**: they are not embedded in the `.docx`.
+
+For documents that rely on these, the pdf2docx engine is still available as
+an optional extra:
 
 ```bash
 pip install "pdf2doc[pdf2docx]"
+pdf2doc input.pdf --engine pdf2docx
 ```
 
 ## Docker

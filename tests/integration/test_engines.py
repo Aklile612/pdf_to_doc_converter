@@ -6,6 +6,7 @@ from docx import Document
 from pdf2doc import engines
 from pdf2doc.api import ConversionError, convert
 from pdf2doc.cli import main
+from pdf2doc.engines import ConversionJob
 
 
 class _FakeEngine:
@@ -13,12 +14,12 @@ class _FakeEngine:
     description = "writes an empty document"
 
     def __init__(self) -> None:
-        self.pages: range | None = None
+        self.job: ConversionJob | None = None
 
-    def convert(self, document, input_path, output_path, pages):
-        self.pages = pages
-        Document().save(output_path)
-        return len(pages)
+    def convert(self, job: ConversionJob) -> int:
+        self.job = job
+        Document().save(job.output)
+        return len(job.pages)
 
 
 @pytest.fixture
@@ -48,7 +49,7 @@ def test_registered_engine_is_used_by_convert_with_page_range(
 ):
     result = convert(multi_page_pdf, str(tmp_path / "out.docx"), start=1, engine="fake")
 
-    assert fake_engine.pages == range(1, 3)
+    assert fake_engine.job.pages == [1, 2]
     assert result.pages_converted == 2
 
 
@@ -56,4 +57,4 @@ def test_registered_engine_is_selectable_from_cli(fake_engine, valid_pdf, tmp_pa
     exit_code = main([valid_pdf, "-o", str(tmp_path / "out.docx"), "--engine", "fake"])
 
     assert exit_code == 0
-    assert fake_engine.pages == range(0, 1)
+    assert fake_engine.job.pages == [0]

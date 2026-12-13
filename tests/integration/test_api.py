@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import io
 import os
 import sys
+from pathlib import Path
 
 import pytest
 from docx import Document
 
 from pdf2doc.api import ConversionError, ConversionResult, convert
+from pdf2doc.layout import LayoutConfig
+from tests.pdfs import LEFT, RIGHT, SIZE, build_pdf, text_width
 
 
 def test_convert_valid_pdf_with_default_output_path(valid_pdf):
@@ -95,3 +99,111 @@ def test_convert_pdf2docx_engine_without_package_explains_how_to_install(
 
     with pytest.raises(ConversionError, match=r"pip install 'pdf2doc\[pdf2docx\]'"):
         convert(valid_pdf, str(tmp_path / "out.docx"), engine="pdf2docx")
+
+
+def _text(docx) -> str:
+    return "\n".join(p.text for p in Document(docx).paragraphs)
+
+
+def test_convert_encrypted_pdf_with_password(encrypted_pdf, tmp_path):
+    output = tmp_path / "out.docx"
+
+    result = convert(encrypted_pdf, output, password="secret123")
+
+    assert result.pages_converted == 1
+    assert "secret" in _text(output)
+
+
+def test_convert_encrypted_pdf_with_wrong_password_raises(encrypted_pdf, tmp_path):
+    with pytest.raises(ConversionError, match="Wrong password"):
+        convert(encrypted_pdf, tmp_path / "out.docx", password="nope")
+
+
+def test_convert_pdf_bytes_to_stream(valid_pdf):
+    output = io.BytesIO()
+
+    result = convert(Path(valid_pdf).read_bytes(), output)
+
+    assert result.output_path is None
+    assert result.pages_converted == 1
+    assert "Hello pdf2doc test document." in _text(io.BytesIO(output.getvalue()))
+
+
+def test_convert_reads_a_binary_stream(valid_pdf, tmp_path):
+    output = tmp_path / "out.docx"
+
+    with open(valid_pdf, "rb") as stream:
+        convert(stream, output)
+
+    assert "Hello pdf2doc test document." in _text(output)
+
+
+def test_convert_accepts_path_objects(valid_pdf, tmp_path):
+    result = convert(Path(valid_pdf), tmp_path / "out.docx")
+
+    assert result.output_path == str(tmp_path / "out.docx")
+
+
+def test_convert_bytes_without_target_raises_value_error(valid_pdf):
+    with pytest.raises(ValueError, match="target is required"):
+        convert(Path(valid_pdf).read_bytes())
+
+
+@pytest.mark.parametrize("source", [123, io.StringIO("not bytes")])
+def test_convert_rejects_invalid_source_types(source, tmp_path):
+    with pytest.raises(TypeError, match="source must be"):
+        convert(source, tmp_path / "out.docx")
+
+
+def test_convert_selected_pages(multi_page_pdf, tmp_path):
+    output = tmp_path / "out.docx"
+
+    result = convert(multi_page_pdf, output, pages=[2, 0, 2])
+
+    assert result.pages_converted == 2
+    text = _text(output)
+    assert "Page 1 content" in text
+    assert "Page 2 content" not in text
+    assert "Page 3 content" in text
+
+
+def test_convert_pages_with_start_raises_value_error(multi_page_pdf, tmp_path):
+    with pytest.raises(ValueError, match="either pages or start/end"):
+        convert(multi_page_pdf, tmp_path / "out.docx", pages=[0], start=1)
+
+
+@pytest.mark.parametrize(("pages", "message"), [([5], "out of range"), ([], "pages is empty")])
+def test_convert_invalid_pages_raise_conversion_error(multi_page_pdf, tmp_path, pages, message):
+    with pytest.raises(ConversionError, match=message):
+        convert(multi_page_pdf, tmp_path / "out.docx", pages=pages)
+
+
+def test_convert_passes_layout_config_to_the_layout_engine(tmp_path):
+    def draw(page, _):
+        page.insert_text((LEFT, 100), "Engineer", fontsize=SIZE)
+        page.insert_text((RIGHT - text_width("2020"), 100), "2020", fontsize=SIZE)
+
+    pdf = build_pdf(tmp_path, draw)
+    default, merged = tmp_path / "default.docx", tmp_path / "merged.docx"
+
+    convert(pdf, default)
+    convert(pdf, merged, config=LayoutConfig(segment_gap=100.0))
+
+    assert "Engineer\t2020" in _text(default)
+    assert "Engineer 2020" in _text(merged)
+
+
+def test_pdf2docx_engine_with_bytes_pages_and_password(encrypted_pdf, tmp_path):
+    pytest.importorskip("pdf2docx")
+    output = tmp_path / "out.docx"
+
+    result = convert(
+        Path(encrypted_pdf).read_bytes(),
+        output,
+        pages=[0],
+        password="secret123",
+        engine="pdf2docx",
+    )
+
+    assert result.pages_converted == 1
+    assert "secret" in _text(output)
