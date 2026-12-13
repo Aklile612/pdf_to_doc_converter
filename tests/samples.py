@@ -1,0 +1,127 @@
+"""Sample documents for snapshot tests, generated in code.
+
+Each builder writes a PDF into a directory and returns its path. To add a
+sample, write a builder, add it to SAMPLES, and run
+`pytest --update-snapshots` to record its expected output.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+
+import pymupdf
+
+from tests.pdfs import LEFT, LOREM, RIGHT, build_pdf, text_width, wrap
+
+_SENTENCES = (
+    "Designed and maintained services that process millions of documents every day.",
+    "Led a team of four engineers through a migration to a new storage platform "
+    "while keeping every customer workflow running without interruption.",
+)
+
+
+def resume(directory: Path) -> str:
+    """Name, contact line with a link, ruled section headings, title/date rows
+    with right-aligned dates, and wrapped bullets."""
+
+    def heading(page: pymupdf.Page, y: float, text: str) -> None:
+        page.insert_text((LEFT, y), text, fontname="hebo", fontsize=13)
+        page.draw_line((LEFT, y + 4), (RIGHT, y + 4), width=0.6)
+
+    def entry(page: pymupdf.Page, y: float, title: str, date: str, place: str, where: str) -> float:
+        page.insert_text((LEFT, y), title, fontname="hebo", fontsize=11)
+        page.insert_text((RIGHT - text_width(date, size=11), y), date, fontsize=11)
+        y += 14
+        page.insert_text((LEFT, y), place, fontname="heit", fontsize=10)
+        page.insert_text(
+            (RIGHT - text_width(where, "heit", 10), y), where, fontname="heit", fontsize=10
+        )
+        for sentence in _SENTENCES:
+            y += 14
+            page.insert_text((LEFT + 8, y), "•", fontsize=10)
+            lines = wrap(sentence, RIGHT - LEFT - 20, size=10)
+            for i, line in enumerate(lines):
+                page.insert_text((LEFT + 20, y + i * 13), line, fontsize=10)
+            y += 13 * (len(lines) - 1)
+        return y + 20
+
+    def draw(page: pymupdf.Page, _: int) -> None:
+        page.insert_text((LEFT, 80), "Jordan Rivera", fontname="hebo", fontsize=22)
+        contact = "Springfield, USA  |  jordan@example.com  |  "
+        page.insert_text((LEFT, 100), contact + "example.com/jordan", fontsize=10)
+        start = LEFT + text_width(contact, size=10)
+        link = pymupdf.Rect(start, 91, start + text_width("example.com/jordan", size=10), 102)
+        page.insert_link({"kind": pymupdf.LINK_URI, "from": link, "uri": "https://example.com"})
+
+        heading(page, 135, "Experience")
+        y = entry(page, 156, "Senior Engineer", "2021 - Present", "Acme Corp", "Remote")
+        y = entry(page, y, "Software Engineer", "2018 - 2021", "Globex", "Springfield, USA")
+        heading(page, y + 4, "Education")
+        entry(page, y + 25, "B.Sc. Computer Science", "2014 - 2018", "State University", "USA")
+
+    return build_pdf(directory, draw, name="resume.pdf")
+
+
+def article(directory: Path) -> str:
+    """Centered serif title and justified body paragraphs."""
+
+    def draw(page: pymupdf.Page, _: int) -> None:
+        title = "On Faithful Conversion"
+        width = text_width(title, "tibo", 18)
+        page.insert_text(((LEFT + RIGHT - width) / 2, 90), title, fontname="tibo", fontsize=18)
+        for top in (110, 230):
+            rect = pymupdf.Rect(LEFT, top, RIGHT, top + 110)
+            page.insert_textbox(
+                rect,
+                f"{LOREM} {LOREM}",
+                fontname="tiro",
+                fontsize=11,
+                align=pymupdf.TEXT_ALIGN_JUSTIFY,
+            )
+
+    return build_pdf(directory, draw, name="article.pdf")
+
+
+def table(directory: Path) -> str:
+    """A heading followed by a bordered table with a bold header row."""
+    xs, ys = (LEFT, 220, 380, RIGHT), (120, 145, 170, 195)
+    cells = (("Metric", "Before", "After"), ("Pages", "12", "12"), ("Tables", "5", "3"))
+
+    def draw(page: pymupdf.Page, _: int) -> None:
+        page.insert_text((LEFT, 100), "Results", fontname="hebo", fontsize=14)
+        for x in xs:
+            page.draw_line((x, ys[0]), (x, ys[-1]), width=0.8)
+        for y in ys:
+            page.draw_line((xs[0], y), (xs[-1], y), width=0.8)
+        for row, (y, values) in enumerate(zip(ys[:-1], cells, strict=True)):
+            for x, value in zip(xs[:-1], values, strict=True):
+                font = "hebo" if row == 0 else "helv"
+                page.insert_text((x + 6, y + 17), value, fontname=font, fontsize=11)
+
+    return build_pdf(directory, draw, name="table.pdf")
+
+
+def multipage(directory: Path) -> str:
+    """A paragraph that runs over a full page onto the next, then a page that
+    ends early, then a short final page."""
+    lines = wrap(" ".join([LOREM] * 30), RIGHT - LEFT)
+    per_page = 48
+
+    def draw(page: pymupdf.Page, index: int) -> None:
+        if index == 2:
+            page.insert_text((LEFT, 90), "Appendix", fontname="hebo", fontsize=14)
+            page.insert_text((LEFT, 115), "Short closing page.", fontsize=11)
+            return
+        for i, line in enumerate(lines[index * per_page : (index + 1) * per_page]):
+            page.insert_text((LEFT, 72 + i * 14), line, fontsize=11)
+
+    return build_pdf(directory, draw, pages=3, name="multipage.pdf")
+
+
+SAMPLES: dict[str, Callable[[Path], str]] = {
+    "article": article,
+    "multipage": multipage,
+    "resume": resume,
+    "table": table,
+}

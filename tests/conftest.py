@@ -7,6 +7,14 @@ import pymupdf
 import pytest
 
 
+def pytest_addoption(parser):
+    parser.addoption(
+        "--update-snapshots",
+        action="store_true",
+        help="Rewrite tests/snapshots/ from the current output instead of comparing.",
+    )
+
+
 @pytest.fixture
 def valid_pdf(tmp_path):
     """A single-page PDF with real, extractable text."""
