@@ -1,0 +1,122 @@
+"""The document as a whole: defaults, fonts, page geometry, and block order."""
+
+from __future__ import annotations
+
+from docx import Document
+from docx.enum.section import WD_ORIENT, WD_SECTION
+from docx.opc.constants import RELATIONSHIP_TYPE
+from docx.oxml import OxmlElement, parse_xml
+from docx.oxml.ns import qn
+from docx.shared import Pt
+from lxml import etree
+
+from pdf2doc.layout.config import LayoutConfig
+from pdf2doc.layout.model import (
+    Block,
+    BodyFont,
+    DocumentSetup,
+    Margins,
+    PageLayout,
+    Paragraph,
+    PictureBlock,
+    RuleBlock,
+    TableBlock,
+)
+from pdf2doc.layout.render.graphics import render_picture, render_rule
+from pdf2doc.layout.render.oxml import half_point
+from pdf2doc.layout.render.table import render_table
+from pdf2doc.layout.render.text import render_paragraph
+
+
+def render(
+    pages: list[PageLayout], setup: DocumentSetup, output_path: str, config: LayoutConfig
+) -> None:
+    """Build the .docx for the analyzed pages and save it to output_path."""
+    document = Document()
+    _set_defaults(document, setup.body)
+    _add_font_hints(document, setup.font_classes)
+    section = document.sections[0]
+    previous_size = None
+
+    for page in pages:
+        size = (page.width, page.height)
+        if previous_size is None:
+            _set_geometry(section, size, setup.margins)
+        elif size != previous_size:
+            section = document.add_section(WD_SECTION.NEW_PAGE)
+            _set_geometry(section, size, setup.margins)
+        elif page.break_before and page.blocks:
+            page.blocks[0].page_break_before = True
+        elif page.break_before:
+            document.add_paragraph().paragraph_format.page_break_before = True
+        previous_size = size
+
+        for block in page.blocks:
+            _render_block(document, block, setup, config)
+
+    body_element = document.element.body
+    if len(body_element) < 2 or body_element[-2].tag == qn("w:tbl"):
+        document.add_paragraph()
+    document.save(output_path)
+
+
+def _render_block(document, block: Block, setup: DocumentSetup, config: LayoutConfig) -> None:
+    if isinstance(block, Paragraph):
+        render_paragraph(document, block, setup.body, config)
+    elif isinstance(block, TableBlock):
+        render_table(document, block, setup.body, setup.margins, config)
+    elif isinstance(block, PictureBlock):
+        render_picture(document, block)
+    elif isinstance(block, RuleBlock):
+        render_rule(document, block)
+
+
+def _set_defaults(document, body: BodyFont) -> None:
+    styles = document.styles.element
+    for rfonts in styles.xpath("w:docDefaults/w:rPrDefault/w:rPr/w:rFonts"):
+        for attribute in ("w:asciiTheme", "w:hAnsiTheme", "w:eastAsiaTheme", "w:cstheme"):
+            rfonts.attrib.pop(qn(attribute), None)
+        for attribute in ("w:ascii", "w:hAnsi", "w:eastAsia", "w:cs"):
+            rfonts.set(qn(attribute), body.family)
+    for spacing in styles.xpath("w:docDefaults/w:pPrDefault/w:pPr/w:spacing"):
+        spacing.set(qn("w:after"), "0")
+        spacing.set(qn("w:line"), "240")
+        spacing.set(qn("w:lineRule"), "auto")
+
+    normal = document.styles["Normal"]
+    normal.font.name = body.family
+    normal.font.size = Pt(half_point(body.size))
+
+
+def _add_font_hints(document, font_classes: dict[str, str]) -> None:
+    """Declare each font's family class in fontTable.xml. python-docx exposes
+    this part only as raw bytes, so it is parsed, extended, and re-serialized."""
+    part = document.part.part_related_by(RELATIONSHIP_TYPE.FONT_TABLE)
+    fonts = parse_xml(part.blob)
+    declared = {font.get(qn("w:name")) for font in fonts.iterchildren(qn("w:font"))}
+    for family, font_class in sorted(font_classes.items()):
+        if family in declared:
+            continue
+        font = OxmlElement("w:font")
+        font.set(qn("w:name"), family)
+        family_class = OxmlElement("w:family")
+        family_class.set(qn("w:val"), font_class)
+        pitch = OxmlElement("w:pitch")
+        pitch.set(qn("w:val"), "fixed" if font_class == "modern" else "variable")
+        font.append(family_class)
+        font.append(pitch)
+        fonts.append(font)
+    part._blob = etree.tostring(fonts, xml_declaration=True, encoding="UTF-8", standalone=True)
+
+
+def _set_geometry(section, size: tuple[float, float], margins: Margins) -> None:
+    width, height = size
+    section.orientation = WD_ORIENT.LANDSCAPE if width > height else WD_ORIENT.PORTRAIT
+    section.page_width = Pt(width)
+    section.page_height = Pt(height)
+    section.left_margin = Pt(margins.left)
+    section.right_margin = Pt(margins.right)
+    section.top_margin = Pt(margins.top)
+    section.bottom_margin = Pt(margins.bottom)
+    section.header_distance = Pt(min(margins.top, 18.0))
+    section.footer_distance = Pt(min(margins.bottom, 18.0))
