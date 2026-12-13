@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from pdf2doc.utils import (
+from pdf2doc.validation import (
     ValidationError,
     check_overwrite,
     default_output_path,
