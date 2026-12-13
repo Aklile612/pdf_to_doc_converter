@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import os
 
+import pytest
+
 from pdf2doc.cli import main
 
 
@@ -71,6 +73,7 @@ def test_main_page_range_flags_are_passed_through(multi_page_pdf, tmp_path):
 
 
 def test_main_engine_flag_selects_pdf2docx(valid_pdf, tmp_path):
+    pytest.importorskip("pdf2docx")
     output_path = str(tmp_path / "out.docx")
 
     exit_code = main([valid_pdf, "-o", output_path, "--engine", "pdf2docx"])

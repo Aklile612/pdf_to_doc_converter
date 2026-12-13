@@ -1,4 +1,4 @@
-"""Shared helpers for input validation and path handling."""
+"""Checks on user-supplied input and output paths."""
 
 from __future__ import annotations
 

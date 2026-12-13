@@ -1,6 +1,6 @@
 """pdf2doc - convert PDF files to Word (.docx) documents."""
 
-from pdf2doc.engine import ConversionError, ConversionResult, convert
+from pdf2doc.api import ConversionError, ConversionResult, convert
 
 __version__ = "0.1.0"
 
