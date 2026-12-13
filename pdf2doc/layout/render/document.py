@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from io import BytesIO
+from typing import BinaryIO
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from docx import Document
@@ -38,9 +39,10 @@ _ZIP_FILE_MODE = 0o600 << 16
 
 
 def render(
-    pages: list[PageLayout], setup: DocumentSetup, output_path: str, config: LayoutConfig
+    pages: list[PageLayout], setup: DocumentSetup, output: str | BinaryIO, config: LayoutConfig
 ) -> None:
-    """Build the .docx for the analyzed pages and save it to output_path."""
+    """Build the .docx for the analyzed pages and save it to output, a path
+    or a writable binary stream."""
     document = Document()
     _set_defaults(document, setup.body)
     _set_properties(document, setup.info)
@@ -67,7 +69,7 @@ def render(
     body_element = document.element.body
     if len(body_element) < 2 or body_element[-2].tag == qn("w:tbl"):
         document.add_paragraph()
-    _save(document, output_path)
+    _save(document, output)
 
 
 def _render_block(document, block: Block, setup: DocumentSetup, config: LayoutConfig) -> None:
@@ -152,12 +154,12 @@ def _set_geometry(section, size: tuple[float, float], margins: Margins) -> None:
     section.footer_distance = Pt(min(margins.bottom, 18.0))
 
 
-def _save(document, output_path: str) -> None:
+def _save(document, output: str | BinaryIO) -> None:
     """Save with a fixed timestamp on every zip entry, so the same input
     always produces byte-identical output."""
     buffer = BytesIO()
     document.save(buffer)
-    with ZipFile(buffer) as source, ZipFile(output_path, "w") as target:
+    with ZipFile(buffer) as source, ZipFile(output, "w") as target:
         for item in source.infolist():
             entry = ZipInfo(item.filename, date_time=_ZIP_TIMESTAMP)
             entry.compress_type = ZIP_DEFLATED
