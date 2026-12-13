@@ -6,8 +6,9 @@ import argparse
 import sys
 
 from pdf2doc import __version__
-from pdf2doc.engine import ENGINES, ConversionError, convert
-from pdf2doc.utils import (
+from pdf2doc.api import ConversionError, convert
+from pdf2doc.engines import DEFAULT_ENGINE, engine_names, get_engine
+from pdf2doc.validation import (
     ValidationError,
     check_overwrite,
     resolve_output_path,
@@ -45,12 +46,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Overwrite the output file if it already exists.",
     )
+    engines = "; ".join(f"'{name}' {get_engine(name).description}" for name in engine_names())
     parser.add_argument(
         "--engine",
-        choices=ENGINES,
-        default="layout",
-        help="Conversion engine: 'layout' rebuilds the page layout (default); "
-        "'pdf2docx' uses the pdf2docx library.",
+        choices=engine_names(),
+        default=DEFAULT_ENGINE,
+        help=f"Conversion engine: {engines}.",
     )
     parser.add_argument(
         "--version",
