@@ -11,6 +11,8 @@ documents.
 
 ## Install (from source)
 
+Requires Python 3.10 or newer.
+
 ```bash
 pip install -e .
 ```
@@ -46,12 +48,24 @@ docker run --rm -v "$PWD":/data pdf2doc /data/input.pdf
 
 ## Development
 
+Dependency versions are pinned in `uv.lock`, so every contributor and CI run
+uses exactly the same packages. With [uv](https://docs.astral.sh/uv/):
+
 ```bash
-pip install -e ".[dev]"
-pytest          # run tests
-ruff check .     # lint
-ruff format .    # format
+uv sync --extra dev --extra pdf2docx   # create .venv from uv.lock
+uv run pytest                          # run tests
+uv run ruff check .                    # lint
+uv run ruff format .                   # format
 ```
+
+After changing dependencies in `pyproject.toml`, run `uv lock` and commit the
+updated `uv.lock`. CI fails if the lock file is out of date.
+
+Without uv, `pip install -e ".[dev,pdf2docx]"` also works, but installs the
+latest matching versions instead of the locked ones.
+
+Converting the same PDF twice gives byte-identical `.docx` files, so an output
+change always means the code or a dependency changed.
 
 ## License
 

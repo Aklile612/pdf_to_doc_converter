@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from itertools import pairwise
+
 from docx.enum.table import WD_ROW_HEIGHT_RULE
 from docx.enum.text import WD_LINE_SPACING
 from docx.shared import Pt
@@ -29,7 +31,7 @@ def render_table(
     table = document.add_table(rows=row_count, cols=col_count)
     table.style = "Table Grid"
     table.autofit = False
-    widths = [Pt(b - a) for a, b in zip(box.col_edges, box.col_edges[1:])]
+    widths = [Pt(b - a) for a, b in pairwise(box.col_edges)]
     for row_index, row in enumerate(table.rows):
         row.height = Pt(box.row_edges[row_index + 1] - box.row_edges[row_index])
         row.height_rule = WD_ROW_HEIGHT_RULE.AT_LEAST
