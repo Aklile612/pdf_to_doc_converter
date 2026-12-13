@@ -22,7 +22,7 @@ First public release.
   order, for migrating from pdf2docx by changing only the import.
 - `pdf2doc` command-line tool with `--output`, `--start`, `--end`,
   `--password`, `--force`, and `--engine`.
-- Optional pdf2docx engine: `pip install "pdf2doc[pdf2docx]"`.
+- Optional pdf2docx engine: `pip install "pdf2doc-layout[pdf2docx]"`.
 - Byte-identical output for identical input, with document properties taken
   from the PDF's metadata.
 - Type hints (`py.typed`).
