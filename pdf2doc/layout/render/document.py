@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from io import BytesIO
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
 from docx import Document
 from docx.enum.section import WD_ORIENT, WD_SECTION
 from docx.opc.constants import RELATIONSHIP_TYPE
@@ -14,6 +17,7 @@ from pdf2doc.layout.config import LayoutConfig
 from pdf2doc.layout.model import (
     Block,
     BodyFont,
+    DocumentInfo,
     DocumentSetup,
     Margins,
     PageLayout,
@@ -27,6 +31,11 @@ from pdf2doc.layout.render.oxml import half_point
 from pdf2doc.layout.render.table import render_table
 from pdf2doc.layout.render.text import render_paragraph
 
+# Fixed zip entry metadata, so output does not depend on the clock or the OS.
+_ZIP_TIMESTAMP = (1980, 1, 1, 0, 0, 0)
+_ZIP_SYSTEM_UNIX = 3
+_ZIP_FILE_MODE = 0o600 << 16
+
 
 def render(
     pages: list[PageLayout], setup: DocumentSetup, output_path: str, config: LayoutConfig
@@ -34,6 +43,7 @@ def render(
     """Build the .docx for the analyzed pages and save it to output_path."""
     document = Document()
     _set_defaults(document, setup.body)
+    _set_properties(document, setup.info)
     _add_font_hints(document, setup.font_classes)
     section = document.sections[0]
     previous_size = None
@@ -57,7 +67,7 @@ def render(
     body_element = document.element.body
     if len(body_element) < 2 or body_element[-2].tag == qn("w:tbl"):
         document.add_paragraph()
-    document.save(output_path)
+    _save(document, output_path)
 
 
 def _render_block(document, block: Block, setup: DocumentSetup, config: LayoutConfig) -> None:
@@ -86,6 +96,26 @@ def _set_defaults(document, body: BodyFont) -> None:
     normal = document.styles["Normal"]
     normal.font.name = body.family
     normal.font.size = Pt(half_point(body.size))
+
+
+def _set_properties(document, info: DocumentInfo) -> None:
+    """Replace python-docx's template properties with the PDF's own."""
+    properties = document.core_properties
+    properties.title = info.title
+    properties.author = info.author
+    properties.subject = info.subject
+    properties.keywords = info.keywords
+    properties.comments = ""
+    properties.last_modified_by = ""
+    element = properties._element
+    if info.created is not None:
+        properties.created = info.created
+    else:
+        element._remove_created()
+    if info.modified is not None:
+        properties.modified = info.modified
+    else:
+        element._remove_modified()
 
 
 def _add_font_hints(document, font_classes: dict[str, str]) -> None:
@@ -120,3 +150,17 @@ def _set_geometry(section, size: tuple[float, float], margins: Margins) -> None:
     section.bottom_margin = Pt(margins.bottom)
     section.header_distance = Pt(min(margins.top, 18.0))
     section.footer_distance = Pt(min(margins.bottom, 18.0))
+
+
+def _save(document, output_path: str) -> None:
+    """Save with a fixed timestamp on every zip entry, so the same input
+    always produces byte-identical output."""
+    buffer = BytesIO()
+    document.save(buffer)
+    with ZipFile(buffer) as source, ZipFile(output_path, "w") as target:
+        for item in source.infolist():
+            entry = ZipInfo(item.filename, date_time=_ZIP_TIMESTAMP)
+            entry.compress_type = ZIP_DEFLATED
+            entry.create_system = _ZIP_SYSTEM_UNIX
+            entry.external_attr = _ZIP_FILE_MODE
+            target.writestr(entry, source.read(item.filename))
