@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "pdf2doc"
+name = "pdf2doc-layout"
 dynamic = ["version"]
 description = "Convert PDF to editable Word (.docx) documents that keep the PDF's layout. A library and CLI, usable in place of pdf2docx."
 readme = "README.md"

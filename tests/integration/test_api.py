@@ -97,7 +97,7 @@ def test_convert_pdf2docx_engine_without_package_explains_how_to_install(
 ):
     monkeypatch.setitem(sys.modules, "pdf2docx", None)
 
-    with pytest.raises(ConversionError, match=r"pip install 'pdf2doc\[pdf2docx\]'"):
+    with pytest.raises(ConversionError, match=r"pip install 'pdf2doc-layout\[pdf2docx\]'"):
         convert(valid_pdf, str(tmp_path / "out.docx"), engine="pdf2docx")
 
 

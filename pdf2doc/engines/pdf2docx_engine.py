@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from pdf2doc.engines.base import ConversionJob
 from pdf2doc.errors import ConversionError
 
-INSTALL_HINT = "pip install 'pdf2doc[pdf2docx]'"
+INSTALL_HINT = "pip install 'pdf2doc-layout[pdf2docx]'"
 
 
 class Pdf2DocxEngine:

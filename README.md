@@ -1,8 +1,8 @@
 # pdf2doc
 
 [![CI](https://github.com/HenokAsaye/pdf_to_doc_converter/actions/workflows/ci.yml/badge.svg)](https://github.com/HenokAsaye/pdf_to_doc_converter/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/pdf2doc)](https://pypi.org/project/pdf2doc/)
-[![Python](https://img.shields.io/pypi/pyversions/pdf2doc)](https://pypi.org/project/pdf2doc/)
+[![PyPI](https://img.shields.io/pypi/v/pdf2doc-layout)](https://pypi.org/project/pdf2doc-layout/)
+[![Python](https://img.shields.io/pypi/pyversions/pdf2doc-layout)](https://pypi.org/project/pdf2doc-layout/)
 
 Convert PDF files to editable Word (`.docx`) documents that keep the PDF's
 layout. pdf2doc is a Python library and a command-line tool, and works as a
@@ -22,14 +22,15 @@ the PDF and is easy to edit.
 Requires Python 3.10 or newer.
 
 ```bash
-pip install pdf2doc
+pip install pdf2doc-layout
 ```
 
-This installs both the `pdf2doc` Python package and the `pdf2doc` command.
+The package is published on PyPI as `pdf2doc-layout`. It installs the
+`pdf2doc` Python package (`import pdf2doc`) and the `pdf2doc` command.
 To also install the optional pdf2docx engine:
 
 ```bash
-pip install "pdf2doc[pdf2docx]"
+pip install "pdf2doc-layout[pdf2docx]"
 ```
 
 To install the latest development version from source:
@@ -130,7 +131,7 @@ For documents that rely on these, the pdf2docx engine is still available as
 an optional extra:
 
 ```bash
-pip install "pdf2doc[pdf2docx]"
+pip install "pdf2doc-layout[pdf2docx]"
 pdf2doc input.pdf --engine pdf2docx
 ```
 
@@ -153,7 +154,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/data pdf2doc /data/input.p
 - **"is password-protected".** Remove the password with the tool that created
   the PDF, then convert again.
 - **"The 'pdf2docx' engine needs the optional pdf2docx package".** Install
-  the extra: `pip install "pdf2doc[pdf2docx]"`.
+  the extra: `pip install "pdf2doc-layout[pdf2docx]"`.
 - **Docker: "Permission denied" writing the output.** Add
   `--user "$(id -u):$(id -g)"` to `docker run`, as shown above.
 - **Something else looks wrong.** Open a
