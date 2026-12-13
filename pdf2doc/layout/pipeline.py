@@ -16,7 +16,7 @@ from pdf2doc.layout.analyze import (
 )
 from pdf2doc.layout.analyze.pagination import DEFAULT_MARGIN
 from pdf2doc.layout.config import DEFAULT_CONFIG, LayoutConfig
-from pdf2doc.layout.extract import extract_page
+from pdf2doc.layout.extract import extract_page, read_info
 from pdf2doc.layout.model import BodyFont, DocumentSetup, Margins, PageContent
 from pdf2doc.layout.render import render
 
@@ -49,6 +49,7 @@ def build_docx(
         margins=Margins(left, right_gap, top, bottom),
         body=_body_font(contents),
         font_classes=_font_classes(contents),
+        info=read_info(document),
     )
     render(pages, setup, output_path, config)
     return len(pages)
