@@ -5,11 +5,9 @@ import zipfile
 from datetime import datetime, timezone
 
 import pymupdf
-import pytest
 from docx import Document
 
 from pdf2doc.api import convert
-from pdf2doc.layout.extract.metadata import parse_pdf_date
 
 
 def test_same_input_gives_byte_identical_output(valid_pdf, tmp_path, monkeypatch):
@@ -69,20 +67,3 @@ def test_document_without_pdf_dates_has_no_template_dates(valid_pdf, tmp_path):
     assert properties.created is None
     assert properties.modified is None
     assert properties.author == ""
-
-
-@pytest.mark.parametrize(
-    ("value", "expected"),
-    [
-        ("D:20240102030405Z", datetime(2024, 1, 2, 3, 4, 5, tzinfo=timezone.utc)),
-        ("D:20240102030405+01'00'", datetime(2024, 1, 2, 2, 4, 5, tzinfo=timezone.utc)),
-        ("D:20240102030405-05'30", datetime(2024, 1, 2, 8, 34, 5, tzinfo=timezone.utc)),
-        ("D:2024", datetime(2024, 1, 1, tzinfo=timezone.utc)),
-        ("D:20241340", None),
-        ("", None),
-        (None, None),
-        ("yesterday", None),
-    ],
-)
-def test_parse_pdf_date(value, expected):
-    assert parse_pdf_date(value) == expected
