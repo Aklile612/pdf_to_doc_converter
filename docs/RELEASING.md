@@ -3,24 +3,27 @@
 Releases go to [PyPI](https://pypi.org/project/pdf2doc/) through
 `.github/workflows/release.yml`. The workflow builds the package, checks its
 metadata, installs the wheel on Linux, macOS, and Windows (Python 3.10 and
-3.14), and only then publishes it. It authenticates with PyPI's
-[trusted publishing](https://docs.pypi.org/trusted-publishers/), so no API
-token is stored in the repository.
+3.14), and only then publishes it. It authenticates with a PyPI API token stored as a GitHub repository secret.
 
 ## One-time setup
 
-1. **PyPI**: sign in at <https://pypi.org>, open *Your account → Publishing →
-   Add a new pending publisher*, and enter:
-   - PyPI project name: `pdf2doc`
-   - Owner: `HenokAsaye`
-   - Repository name: `pdf_to_doc_converter`
-   - Workflow name: `release.yml`
-   - Environment name: `pypi`
-2. **TestPyPI** (for dry runs): do the same at <https://test.pypi.org> with
-   environment name `testpypi`.
-3. **GitHub**: in the repository's *Settings → Environments*, create `pypi`
-   and `testpypi`. For `pypi`, add yourself under *Required reviewers*, so
-   every upload to PyPI waits for your approval.
+1. **PyPI token**: sign in at <https://pypi.org>, open
+   *Account settings → API tokens → Add API token*, and create a token. Before
+   the first release the `pdf2doc` project does not exist yet, so the scope
+   must be *Entire account*. Copy the token; PyPI shows it only once.
+2. **GitHub secret**: in the repository's
+   *Settings → Secrets and variables → Actions → New repository secret*, add
+   it as `PYPI_API_TOKEN`. From a terminal, the same is
+   `gh secret set PYPI_API_TOKEN --repo HenokAsaye/pdf_to_doc_converter`,
+   which prompts for the value. Never commit a token or paste it anywhere else.
+3. **After the first release**: create a new token scoped to the `pdf2doc`
+   project only, replace the `PYPI_API_TOKEN` secret with it, and delete the
+   account-wide token on PyPI.
+4. **TestPyPI** (optional, for dry runs): create a token the same way at
+   <https://test.pypi.org> and add it as `TEST_PYPI_API_TOKEN`.
+5. **Approval** (optional): in *Settings → Environments*, open `pypi` and add
+   yourself under *Required reviewers*, so every upload waits for your
+   approval. The environment appears there after the first release run.
 
 ## Making a release
 
@@ -34,8 +37,8 @@ token is stored in the repository.
 5. On GitHub, *Releases → Draft a new release*: create the tag `v0.2.0` on
    `main` (it must match `__version__`, or the workflow stops), paste the
    changelog section as the description, and publish it.
-6. Approve the `pypi` deployment when the workflow asks. A minute later,
-   `pip install pdf2doc==0.2.0` works.
+6. If you set up required reviewers, approve the `pypi` deployment when the
+   workflow asks. A minute later, `pip install pdf2doc==0.2.0` works.
 
 A version number can be uploaded to PyPI only once. If a release is broken,
 fix it and release the next patch version, for example `0.2.1`.
