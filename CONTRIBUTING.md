@@ -73,3 +73,8 @@ first.
 
 Everyone taking part is expected to follow the
 [code of conduct](CODE_OF_CONDUCT.md).
+
+## Releasing
+
+Maintainers publish new versions as described in
+[docs/RELEASING.md](docs/RELEASING.md).
