@@ -1295,7 +1295,7 @@ wheels = [
 ]
 
 [[package]]
-name = "pdf2doc"
+name = "pdf2doc-layout"
 source = { editable = "." }
 dependencies = [
     { name = "lxml" },
