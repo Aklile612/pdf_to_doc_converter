@@ -1,0 +1,48 @@
+name: Bug report
+description: A PDF converts wrongly, or pdf2doc fails or crashes.
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What did you expect the .docx to look like, and what did you get? Screenshots of the PDF and the .docx side by side help a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: The exact command you ran.
+      placeholder: pdf2doc report.pdf -o report.docx
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Sample PDF
+      description: Attach a PDF that shows the problem, if you can. Only share files you are allowed to, and remove anything personal first.
+  - type: input
+    id: version
+    attributes:
+      label: pdf2doc version
+      description: Output of `pdf2doc --version`.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, Python version, and whether you used Docker.
+      placeholder: Ubuntu 24.04, Python 3.12, pip install
+    validations:
+      required: true
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Engine
+      options:
+        - layout (default)
+        - pdf2docx
+    validations:
+      required: true
