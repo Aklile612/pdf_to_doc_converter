@@ -5,52 +5,61 @@ on:
     branches: [main]
   pull_request:
 
+# Every job installs the exact versions in uv.lock. --locked fails the job if
+# uv.lock is out of date with pyproject.toml.
+env:
+  UV_VERSION: "0.13.7"
+
 jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v6
         with:
+          version: ${{ env.UV_VERSION }}
           python-version: "3.12"
-      - run: pip install -e ".[dev]"
-      - run: ruff check .
+      - run: uv sync --locked --extra dev
+      - run: uv run ruff check .
 
   format:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v6
         with:
+          version: ${{ env.UV_VERSION }}
           python-version: "3.12"
-      - run: pip install -e ".[dev]"
-      - run: ruff format --check .
+      - run: uv sync --locked --extra dev
+      - run: uv run ruff format --check .
 
   test:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v6
         with:
+          version: ${{ env.UV_VERSION }}
           python-version: ${{ matrix.python-version }}
-      - run: pip install -e ".[dev,pdf2docx]"
-      - run: pytest -v
+      - run: uv sync --locked --extra dev --extra pdf2docx
+      - run: uv run pytest -v
 
   build:
     runs-on: ubuntu-latest
     needs: [lint, format, test]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v6
         with:
+          version: ${{ env.UV_VERSION }}
           python-version: "3.12"
-      - run: pip install -e ".[dev]"
-      - run: python -m build
-      - run: twine check dist/*
+      - run: uv sync --locked --extra dev
+      - run: uv build
+      - run: uv run twine check dist/*
 
   docker:
     runs-on: ubuntu-latest
@@ -62,4 +71,11 @@ jobs:
         with:
           context: .
           push: false
+          load: true
           tags: pdf2doc:ci
+      - name: Convert a PDF inside the image
+        run: |
+          run="docker run --rm --user $(id -u):$(id -g) -v $PWD:/data"
+          $run --entrypoint python pdf2doc:ci -c "import pymupdf; d = pymupdf.open(); d.new_page().insert_text((72, 72), 'Hello'); d.save('/data/sample.pdf')"
+          $run pdf2doc:ci /data/sample.pdf
+          test -s sample.docx
