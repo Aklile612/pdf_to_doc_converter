@@ -8,7 +8,7 @@ origin at the top-left of the page.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Union
+from datetime import datetime
 
 from pdf2doc.layout.fonts import FontInfo
 
@@ -250,7 +250,7 @@ class RuleBlock:
         return RULE_LINE + self.rule.thickness
 
 
-Block = Union[Paragraph, TableBlock, PictureBlock, RuleBlock]
+Block = Paragraph | TableBlock | PictureBlock | RuleBlock
 
 
 @dataclass
@@ -279,6 +279,18 @@ class BodyFont:
 
 
 @dataclass(frozen=True)
+class DocumentInfo:
+    """Document properties carried over from the PDF's metadata."""
+
+    title: str = ""
+    author: str = ""
+    subject: str = ""
+    keywords: str = ""
+    created: datetime | None = None
+    modified: datetime | None = None
+
+
+@dataclass(frozen=True)
 class DocumentSetup:
     """Document-wide settings the renderer applies to every page.
 
@@ -289,3 +301,4 @@ class DocumentSetup:
     margins: Margins
     body: BodyFont
     font_classes: dict[str, str]
+    info: DocumentInfo = DocumentInfo()
