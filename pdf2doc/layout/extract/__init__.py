@@ -7,11 +7,12 @@ import pymupdf
 from pdf2doc.layout.config import LayoutConfig
 from pdf2doc.layout.extract.drawings import apply_underlines, find_edges, find_rules
 from pdf2doc.layout.extract.images import extract_picture
+from pdf2doc.layout.extract.metadata import read_info
 from pdf2doc.layout.extract.tables import contains_rule, contains_span, find_tables
 from pdf2doc.layout.extract.text import link_markers, read_text, uri_links
 from pdf2doc.layout.model import PageContent
 
-__all__ = ["extract_page"]
+__all__ = ["extract_page", "read_info"]
 
 
 def extract_page(page: pymupdf.Page, config: LayoutConfig) -> PageContent:
