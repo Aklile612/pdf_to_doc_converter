@@ -1,23 +1,34 @@
 """Optical character recognition for scanned and image-only pages.
 
-Tesseract reads a rasterized page and returns each recognized word with a box;
-those boxes become Spans positioned in PDF points, so the rest of the pipeline
-rebuilds rows, paragraphs, and alignment from them and the scan's layout is
-kept. pytesseract, Pillow, and the Tesseract engine are optional, so they are
+Tesseract reads a rendered page and reports lines of words with their baseline
+and font height. Every word of a line becomes a Span on the line's baseline at
+one shared size, positioned in PDF points, so the rest of the pipeline rebuilds
+rows, paragraphs, and alignment from them and the scan's layout is kept.
+Regions Tesseract finds to be pictures are kept as cropped images, and a page
+that reads as a picture rather than text (a map, a photo) keeps its image. A
+page whose text runs sideways or upside down is turned upright first.
+
+pytesseract, Pillow, and the Tesseract engine are optional, so they are
 imported lazily and a missing piece raises a ConversionError that says how to
 install it.
 """
 
 from __future__ import annotations
 
+import io
+import math
+import statistics
+from dataclasses import dataclass
 from enum import Enum
+from itertools import pairwise
 
 import pymupdf
 
 from pdf2doc.errors import ConversionError
 from pdf2doc.layout.config import LayoutConfig
-from pdf2doc.layout.fonts import clean_text, resolve_font
-from pdf2doc.layout.model import DESCENT, Span
+from pdf2doc.layout.extract.hocr import Box, OcrLine, parse_hocr
+from pdf2doc.layout.fonts import FLAG_MONO, clean_text, resolve_font
+from pdf2doc.layout.model import DESCENT, Picture, Span
 
 INSTALL_HINT = (
     "OCR needs the Tesseract engine and its Python bindings. Install the Python "
@@ -26,7 +37,26 @@ INSTALL_HINT = (
     "or `choco install tesseract` (Windows)."
 )
 
-_OCR_FONT = resolve_font("Helvetica", 0)
+SIZE_PER_HEIGHT = 1.08
+"""Font size of proportional text as a multiple of Tesseract's line height
+(x_size), measured on rendered Helvetica and Times."""
+MONO_SIZE_PER_HEIGHT = 1.24
+"""The same for monospaced (typewriter) text, measured on rendered Courier."""
+
+_SANS = (resolve_font("Helvetica", 0), pymupdf.Font("helv"))
+_MONO = (resolve_font("Courier", FLAG_MONO), pymupdf.Font("cour"))
+
+Word = tuple[str, Box]
+
+
+@dataclass
+class RecognizedPage:
+    """What OCR read from a page, laid out on the page turned upright."""
+
+    width: float
+    height: float
+    spans: list[Span]
+    pictures: list[Picture]
 
 
 class OcrMode(str, Enum):
@@ -55,7 +85,7 @@ def ensure_available() -> None:
 def should_ocr(
     mode: OcrMode,
     text_chars: int,
-    pictures: list,
+    pictures: list[Picture],
     page: pymupdf.Rect,
     config: LayoutConfig,
 ) -> bool:
@@ -70,70 +100,317 @@ def should_ocr(
         return True
     if text_chars > config.ocr_text_char_threshold:
         return False
-    page_area = page.width * page.height
-    if page_area <= 0:
-        return False
-    return any(_coverage(p, page_area) >= config.ocr_image_coverage for p in pictures)
+    return any(_coverage(p, page) >= config.ocr_image_coverage for p in pictures)
 
 
-def drop_background(pictures: list, page: pymupdf.Rect, config: LayoutConfig) -> list:
-    """Remove page-sized images (the scan itself), keeping smaller figures."""
-    page_area = page.width * page.height
-    if page_area <= 0:
-        return pictures
-    return [p for p in pictures if _coverage(p, page_area) < config.ocr_image_coverage]
-
-
-def ocr_page(page: pymupdf.Page, config: LayoutConfig) -> list[Span]:
-    """Recognize the page's text and return it as positioned Spans.
-
-    Coordinates come back in image pixels at config.ocr_dpi and are scaled to
-    PDF points so they line up with anything extracted normally.
-    """
+def recognize_page(
+    page: pymupdf.Page, pictures: list[Picture], config: LayoutConfig
+) -> RecognizedPage | None:
+    """Read the page with OCR and return its text and the pictures to keep, or
+    None when the page reads as a picture rather than text."""
     import pytesseract
     from PIL import Image
 
-    pixmap = page.get_pixmap(dpi=config.ocr_dpi, colorspace=pymupdf.csGRAY)
-    image = Image.frombytes("L", (pixmap.width, pixmap.height), pixmap.samples)
+    pixmap = page.get_pixmap(dpi=_render_dpi(page, config), colorspace=pymupdf.csRGB)
+    scale = page.rect.width / pixmap.width
+    image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
+    turn = _upright_turn(image, config)
+    if turn:
+        image = image.rotate(-turn, expand=True)
     try:
-        data = pytesseract.image_to_data(
-            image, lang=config.ocr_language, output_type=pytesseract.Output.DICT
+        hocr = pytesseract.image_to_pdf_or_hocr(
+            image.convert("L"), lang=config.ocr_language, extension="hocr"
         )
     except pytesseract.TesseractError as exc:
         raise ConversionError(f"Tesseract could not read the page: {exc}") from exc
+    result = parse_hocr(hocr)
 
-    scale = 72.0 / config.ocr_dpi
-    spans: list[Span] = []
-    for text, conf, left, top, width, height in zip(
-        data["text"],
-        data["conf"],
-        data["left"],
-        data["top"],
-        data["width"],
-        data["height"],
-        strict=True,
-    ):
-        text = clean_text(text).strip()
-        if not text or float(conf) < config.ocr_min_confidence:
+    words = [word for line in result.lines for word in line.words]
+    reliable = sum(word.confidence >= config.ocr_min_confidence for word in words)
+    if not words or reliable < config.ocr_min_reliable_share * len(words):
+        return None
+
+    kept = [p for p in pictures if _coverage(p, page.rect) < config.ocr_image_coverage]
+    if turn:
+        size = (page.rect.width, page.rect.height)
+        kept = [_crop(image, _turned(_box(p), turn, *size), scale, config) for p in kept]
+    kept_boxes = [_box(p) for p in kept]
+    photos = [
+        box
+        for box in (_scaled(photo, scale) for photo in result.photos)
+        if min(box[2] - box[0], box[3] - box[1]) >= config.min_image_side
+        and not any(_overlaps(box, other) for other in kept_boxes)
+    ]
+    crops = [_crop(image, box, scale, config) for box in photos]
+    spans = _spans(result.lines, kept_boxes + photos, scale, config)
+    return RecognizedPage(image.width * scale, image.height * scale, spans, kept + crops)
+
+
+def _upright_turn(image, config: LayoutConfig) -> int:
+    """Degrees to turn the page image clockwise so its text reads upright, by
+    Tesseract's orientation detection; 0 when it is unsure or cannot tell (too
+    little text, or no orientation data installed)."""
+    import pytesseract
+
+    try:
+        found = pytesseract.image_to_osd(image.convert("L"), output_type=pytesseract.Output.DICT)
+    except pytesseract.TesseractError:
+        return 0
+    if found["orientation_conf"] < config.ocr_orientation_confidence:
+        return 0
+    return int(found["rotate"]) % 360
+
+
+def _turned(box: Box, turn: int, width: float, height: float) -> Box:
+    """box on a width x height page, after the page is turned clockwise by turn
+    degrees (0, 90, 180, or 270)."""
+    corners = [_turned_point(x, y, turn, width, height) for x, y in (box[:2], box[2:])]
+    xs, ys = zip(*corners, strict=True)
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _turned_point(
+    x: float, y: float, turn: int, width: float, height: float
+) -> tuple[float, float]:
+    if turn == 90:
+        return height - y, x
+    if turn == 180:
+        return width - x, height - y
+    if turn == 270:
+        return y, width - x
+    return x, y
+
+
+def _render_dpi(page: pymupdf.Page, config: LayoutConfig) -> int:
+    """config.ocr_dpi, lowered for very large pages so the rendered image stays
+    within config.ocr_max_pixels."""
+    dpi = float(config.ocr_dpi)
+    square_inches = page.rect.get_area() / 72.0**2
+    if square_inches > 0:
+        dpi = min(dpi, math.sqrt(config.ocr_max_pixels / square_inches))
+    return max(1, int(dpi))
+
+
+def _spans(
+    lines: list[OcrLine], blocked: list[Box], scale: float, config: LayoutConfig
+) -> list[Span]:
+    """One Span per word, each line on its own baseline, with sizes shared
+    across lines of the same size and a typewriter font for typewritten pages."""
+    mono = _is_monospaced(lines, config)
+    font, metrics = _MONO if mono else _SANS
+    per_height = MONO_SIZE_PER_HEIGHT if mono else SIZE_PER_HEIGHT
+
+    rows: list[tuple[OcrLine, list[Word]]] = []
+    for line in lines:
+        if all(word.confidence < config.ocr_min_confidence for word in line.words):
             continue
-        size = height * scale
-        y1 = (top + height) * scale
-        spans.append(
-            Span(
-                text=text,
-                x0=left * scale,
-                y0=top * scale,
-                x1=(left + width) * scale,
-                y1=y1,
-                baseline=y1 - DESCENT * size,
-                size=size,
-                font=_OCR_FONT,
-                color="000000",
+        words = [
+            (text, word.box)
+            for word in line.words
+            if (text := clean_text(word.text).strip()) and not _blocked(word.box, blocked, scale)
+        ]
+        if words:
+            rows.append((line, words))
+
+    fits = [_width_fit(words, scale, metrics) for _, words in rows]
+    letters = [sum(len(text) for text, _ in words) for _, words in rows]
+    heights = [line.height * scale * per_height for line, _ in rows]
+    factor = _height_factor(fits, heights, letters, config)
+    measured = [
+        _line_size(fit, height * factor, config) for fit, height in zip(fits, heights, strict=True)
+    ]
+    sizes = [_half_point_below(size) for size in _shared_sizes(measured, letters, config)]
+
+    spans = []
+    for (line, words), size in zip(rows, sizes, strict=True):
+        baseline = line.baseline * scale
+        spacings = _spacings(words, size, scale, metrics, config)
+        for index, ((text, box), spacing) in enumerate(zip(words, spacings, strict=True)):
+            spans.append(
+                Span(
+                    text=text if index == len(words) - 1 else f"{text} ",
+                    x0=box[0] * scale,
+                    y0=baseline - (1 - DESCENT) * size,
+                    x1=box[2] * scale,
+                    y1=baseline + DESCENT * size,
+                    baseline=baseline,
+                    size=size,
+                    font=font,
+                    color="000000",
+                    spacing=spacing,
+                )
             )
-        )
     return spans
 
 
-def _coverage(picture, page_area: float) -> float:
-    area = (picture.x1 - picture.x0) * (picture.y1 - picture.y0)
-    return area / page_area if page_area > 0 else 0.0
+def _spacings(
+    words: list[Word], size: float, scale: float, metrics: pymupdf.Font, config: LayoutConfig
+) -> list[float]:
+    """Character spacing for each word, so that every run of words set in the
+    chosen font is as wide as in the scan, less config.ocr_width_slack, and
+    Word breaks its lines where the scan does. Runs end at gaps wide enough to
+    become tabs. Rounded down to the twentieth of a point Word stores."""
+    spacings: list[float] = []
+    limit = config.ocr_max_spacing * size
+    for run in _runs(words, size, scale, config):
+        text = " ".join(word for word, _ in run)
+        target = (run[-1][1][2] - run[0][1][0]) * scale - config.ocr_width_slack * size
+        gaps = len(text) - 1
+        spacing = (target - size * _ink_width(text, metrics)) / gaps if gaps else 0.0
+        spacing = math.floor(max(-limit, min(limit, spacing)) * 20) / 20
+        spacings += [spacing] * len(run)
+    return spacings
+
+
+def _runs(words: list[Word], size: float, scale: float, config: LayoutConfig) -> list[list[Word]]:
+    runs = [[words[0]]]
+    for previous, word in pairwise(words):
+        if (word[1][0] - previous[1][2]) * scale > config.segment_gap * size:
+            runs.append([])
+        runs[-1].append(word)
+    return runs
+
+
+def _width_fit(words: list[Word], scale: float, metrics: pymupdf.Font) -> float | None:
+    """The largest font size at which the line, set in the chosen font, is no
+    wider than in the scan, so Word wraps it in the same place: the smaller of
+    the sizes that match the words' widths and the whole line's width. Both
+    compare ink with ink, since the scan shows no space around the glyphs."""
+    texts = [text for text, _ in words]
+    ink = sum(box[2] - box[0] for _, box in words) * scale
+    extent = (max(box[2] for _, box in words) - min(box[0] for _, box in words)) * scale
+    fits = [
+        width / em
+        for width, em in (
+            (ink, sum(_ink_width(text, metrics) for text in texts)),
+            (extent, _ink_width(" ".join(texts), metrics)),
+        )
+        if em > 0
+    ]
+    return min(fits) if fits else None
+
+
+def _height_factor(
+    fits: list[float | None], heights: list[float], letters: list[int], config: LayoutConfig
+) -> float:
+    """How this scan's font sizes compare with the sizes its line heights
+    suggest. Tesseract's line heights vary with the scan's resolution and
+    typeface, so lines long enough for their width to be a sure measure set
+    the factor for the page."""
+    ratios = [
+        fit / height
+        for fit, height, count in zip(fits, heights, letters, strict=True)
+        if fit and height > 0 and count >= config.ocr_calibration_letters
+    ]
+    return statistics.median(ratios) if ratios else 1.0
+
+
+def _line_size(fit: float | None, expected: float, config: LayoutConfig) -> float:
+    """The line's width fit, unless it strays from the size its height
+    suggests (as from a misread word), when that size is used instead."""
+    if fit and abs(fit - expected) <= config.ocr_size_tolerance * expected:
+        return fit
+    return expected
+
+
+def _ink_width(text: str, metrics: pymupdf.Font) -> float:
+    """Width of the text's ink at font size 1: its advance without the empty
+    space before the first glyph and after the last."""
+    first, last = ord(text[0]), ord(text[-1])
+    lead = metrics.glyph_bbox(first).x0
+    trail = metrics.glyph_advance(last) - metrics.glyph_bbox(last).x1
+    return metrics.text_length(text, fontsize=1) - lead - trail
+
+
+def _shared_sizes(sizes: list[float], weights: list[int], config: LayoutConfig) -> list[float]:
+    """Give lines of nearly the same size one size, the weighted median of the
+    group, so body text does not change size from line to line."""
+    shared = list(sizes)
+    group: list[int] = []
+    for index in sorted(range(len(sizes)), key=sizes.__getitem__):
+        if group and sizes[index] > sizes[group[0]] * (1 + config.ocr_size_group):
+            _assign(shared, group, sizes, weights)
+            group = []
+        group.append(index)
+    if group:
+        _assign(shared, group, sizes, weights)
+    return shared
+
+
+def _assign(shared: list[float], group: list[int], sizes: list[float], weights: list[int]) -> None:
+    half = sum(weights[i] for i in group) / 2
+    running = 0
+    median = sizes[group[-1]]
+    for index in group:
+        running += weights[index]
+        if running >= half:
+            median = sizes[index]
+            break
+    for index in group:
+        shared[index] = median
+
+
+def _is_monospaced(lines: list[OcrLine], config: LayoutConfig) -> bool:
+    """True when word widths follow pitch x letters, as in typewriter and other
+    monospaced text. A straight-line fit absorbs the ink missing at each end
+    of a word, so only the spread around it matters."""
+    points = [
+        (len(word.text), (word.box[2] - word.box[0]) / line.height)
+        for line in lines
+        if line.height > 0
+        for word in line.words
+        if word.confidence >= config.ocr_min_confidence and len(word.text) >= 2
+    ]
+    letters = [count for count, _ in points]
+    if len(points) < config.ocr_mono_min_words or len(set(letters)) < 2:
+        return False
+    widths = [width for _, width in points]
+    pitch, offset = statistics.linear_regression(letters, widths)
+    if pitch <= 0:
+        return False
+    spread = statistics.pstdev(w - (pitch * n + offset) for n, w in points)
+    return spread / pitch < config.ocr_mono_residual
+
+
+def _crop(image, box: Box, scale: float, config: LayoutConfig) -> Picture:
+    """Cut a picture region out of the rendered page, at config.image_dpi."""
+    x0, y0, x1, y1 = box
+    region = image.crop(tuple(round(value / scale) for value in box))
+    width = max(1, round((x1 - x0) * config.image_dpi / 72))
+    if width < region.width:
+        height = max(1, round((y1 - y0) * config.image_dpi / 72))
+        region = region.resize((width, height))
+    buffer = io.BytesIO()
+    region.save(buffer, format="PNG")
+    return Picture(x0, y0, x1, y1, buffer.getvalue())
+
+
+def _half_point_below(size: float) -> float:
+    """Word sets text in half points; rounding down keeps every line at most
+    as wide as in the scan."""
+    return max(1.0, math.floor(size * 2) / 2)
+
+
+def _box(picture: Picture) -> Box:
+    return picture.x0, picture.y0, picture.x1, picture.y1
+
+
+def _scaled(box: Box, scale: float) -> Box:
+    return box[0] * scale, box[1] * scale, box[2] * scale, box[3] * scale
+
+
+def _blocked(box: Box, blocked: list[Box], scale: float) -> bool:
+    x = (box[0] + box[2]) / 2 * scale
+    y = (box[1] + box[3]) / 2 * scale
+    return any(x0 <= x <= x1 and y0 <= y <= y1 for x0, y0, x1, y1 in blocked)
+
+
+def _overlaps(a: Box, b: Box) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def _coverage(picture: Picture, page: pymupdf.Rect) -> float:
+    area = page.get_area()
+    if area <= 0:
+        return 0.0
+    return (picture.x1 - picture.x0) * (picture.y1 - picture.y0) / area
