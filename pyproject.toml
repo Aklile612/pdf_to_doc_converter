@@ -38,6 +38,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+ocr = [
+    "pytesseract>=0.3.10",
+    "Pillow>=9",
+]
 pdf2docx = [
     "pdf2docx>=0.5.8",
 ]
@@ -47,6 +51,8 @@ dev = [
     "build>=1.0",
     "twine>=5.0",
     "pre-commit>=3.5",
+    "pytesseract>=0.3.10",
+    "Pillow>=9",
 ]
 
 [project.urls]

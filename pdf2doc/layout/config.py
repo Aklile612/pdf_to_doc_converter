@@ -77,5 +77,18 @@ class LayoutConfig:
     max_bottom_margin: float = 72.0
     """Largest bottom margin taken from the PDF."""
 
+    # OCR
+    ocr_language: str = "eng"
+    """Tesseract language(s) to recognize, e.g. "eng" or "eng+deu" (see #10)."""
+    ocr_dpi: int = 300
+    """Resolution at which pages are rendered for OCR; 300 suits most scans."""
+    ocr_min_confidence: float = 40.0
+    """Recognized words below this Tesseract confidence (0-100) are dropped."""
+    ocr_text_char_threshold: int = 8
+    """In auto mode, a page with more extractable characters than this is not a scan."""
+    ocr_image_coverage: float = 0.5
+    """In auto mode, a scan is marked when one image covers at least this fraction of
+    the page; such page-sized images are replaced by the recognized text."""
+
 
 DEFAULT_CONFIG = LayoutConfig()

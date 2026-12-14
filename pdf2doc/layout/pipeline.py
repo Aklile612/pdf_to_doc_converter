@@ -17,7 +17,7 @@ from pdf2doc.layout.analyze import (
 )
 from pdf2doc.layout.analyze.pagination import DEFAULT_MARGIN
 from pdf2doc.layout.config import DEFAULT_CONFIG, LayoutConfig
-from pdf2doc.layout.extract import extract_page, read_info
+from pdf2doc.layout.extract import OcrMode, extract_page, read_info
 from pdf2doc.layout.model import BodyFont, DocumentSetup, Margins, PageContent
 from pdf2doc.layout.render import render
 
@@ -29,10 +29,11 @@ def build_docx(
     page_indexes: Sequence[int],
     output: str | BinaryIO,
     config: LayoutConfig = DEFAULT_CONFIG,
+    ocr: OcrMode = OcrMode.AUTO,
 ) -> int:
     """Convert the given pages of document to output (a path or a writable
-    binary stream); return the page count."""
-    contents = [extract_page(document[index], config) for index in page_indexes]
+    binary stream); return the page count. ocr controls OCR (see OcrMode)."""
+    contents = [extract_page(document[index], config, ocr) for index in page_indexes]
     extents = [page_extent(content) for content in contents]
     found = [extent for extent in extents if extent is not None]
     left = max(0.0, min((e.left for e in found), default=DEFAULT_MARGIN))

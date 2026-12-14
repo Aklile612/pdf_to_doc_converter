@@ -8,7 +8,7 @@ from typing import BinaryIO, Protocol
 
 import pymupdf
 
-from pdf2doc.layout import DEFAULT_CONFIG, LayoutConfig
+from pdf2doc.layout import DEFAULT_CONFIG, LayoutConfig, OcrMode
 
 
 @dataclass(frozen=True)
@@ -26,6 +26,8 @@ class ConversionJob:
     password: str | None = None
     config: LayoutConfig = DEFAULT_CONFIG
     """Thresholds for the layout engine; other engines may ignore them."""
+    ocr: OcrMode = OcrMode.AUTO
+    """OCR mode for scanned or image-only pages; engines without OCR ignore it."""
 
 
 class Engine(Protocol):

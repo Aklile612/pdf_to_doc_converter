@@ -33,6 +33,17 @@ To also install the optional pdf2docx engine:
 pip install "pdf2doc-layout[pdf2docx]"
 ```
 
+To read scanned or image-only PDFs with OCR, install the `ocr` extra and the
+Tesseract engine (a separate system package):
+
+```bash
+pip install "pdf2doc-layout[ocr]"
+# then install Tesseract itself:
+sudo apt install tesseract-ocr    # Debian/Ubuntu
+brew install tesseract            # macOS
+choco install tesseract           # Windows
+```
+
 To install the latest development version from source:
 
 ```bash
@@ -49,6 +60,7 @@ pdf2doc.convert("report.pdf", "out/report.docx")  # choose the output
 pdf2doc.convert("report.pdf", "part.docx", start=0, end=5)  # pages 0-4
 pdf2doc.convert("report.pdf", "some.docx", pages=[0, 2, 7])  # chosen pages
 pdf2doc.convert("secret.pdf", "secret.docx", password="...")
+pdf2doc.convert("scan.pdf", "scan.docx", ocr="force")  # OCR (needs Tesseract)
 ```
 
 The input can be a path, the PDF's bytes, or a binary stream, and the output
@@ -104,18 +116,33 @@ pdf2doc input.pdf -o output.docx        # choose the output path
 pdf2doc input.pdf --start 0 --end 5     # convert only pages 0-4
 pdf2doc input.pdf --password SECRET     # open an encrypted PDF
 pdf2doc input.pdf --force               # overwrite an existing output file
+pdf2doc input.pdf --ocr force           # OCR every page (needs Tesseract)
 pdf2doc input.pdf --engine pdf2docx     # use the pdf2docx engine (see below)
 ```
 
 If a font used in the PDF isn't installed, Word substitutes a similar one, so
 lines may wrap a little differently.
 
+### Scanned PDFs (OCR)
+
+Pages that are only images (scans, photos) have no text to extract. With the
+`ocr` extra and Tesseract installed (see [Install](#install)), pdf2doc reads
+them with OCR and rebuilds the recognized words as editable, positioned text:
+
+```bash
+pdf2doc scan.pdf             # auto: OCR only pages that look scanned
+pdf2doc scan.pdf --ocr force # OCR every page
+pdf2doc scan.pdf --ocr off   # never OCR
+```
+
+`auto` (the default) leaves normal text PDFs untouched, so Tesseract is needed
+only when a page is actually scanned. Recognition accuracy depends on the scan
+quality and the language; see `--ocr` and the `ocr` option in `convert()`.
+
 ## Current limitations
 
 The layout engine is new. It does not yet handle:
 
-- **Scanned PDFs**: pages that are only images produce no text (OCR is
-  planned, #8).
 - **Multi-column pages**: side-by-side columns come out as tab-separated
   lines, not Word columns.
 - **Tables without borders**: only tables with drawn borders become Word
@@ -150,7 +177,11 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/data pdf2doc /data/input.p
   that isn't installed, so Word substitutes a similar one. Install the font
   (its name is in Word's font box) and reopen the file.
 - **The output is empty or missing text.** The PDF is probably a scan: its
-  pages are images with no text layer. OCR support is planned (#8).
+  pages are images with no text layer. Install the `ocr` extra and Tesseract
+  (see [Install](#install)) and convert again; `--ocr auto` reads scanned
+  pages, and `--ocr force` reads every page.
+- **"OCR needs the Tesseract engine".** Install the `ocr` extra and the
+  Tesseract system package, as the message and [Install](#install) describe.
 - **"is password-protected".** Remove the password with the tool that created
   the PDF, then convert again.
 - **"The 'pdf2docx' engine needs the optional pdf2docx package".** Install

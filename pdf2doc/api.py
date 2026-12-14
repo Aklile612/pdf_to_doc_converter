@@ -11,7 +11,7 @@ import pymupdf
 
 from pdf2doc.engines import DEFAULT_ENGINE, ConversionJob, get_engine
 from pdf2doc.errors import ConversionError
-from pdf2doc.layout import DEFAULT_CONFIG, LayoutConfig
+from pdf2doc.layout import DEFAULT_CONFIG, LayoutConfig, OcrMode
 from pdf2doc.validation import default_output_path
 
 __all__ = ["ConversionError", "ConversionResult", "DocxTarget", "PdfSource", "convert"]
@@ -51,6 +51,7 @@ def convert(
     pages: Iterable[int] | None = None,
     password: str | None = None,
     engine: str = DEFAULT_ENGINE,
+    ocr: str = "auto",
     config: LayoutConfig = DEFAULT_CONFIG,
 ) -> ConversionResult:
     """Convert a PDF to a Word (.docx) document.
@@ -65,12 +66,19 @@ def convert(
     names a registered engine (see pdf2doc.engines), and config tunes the
     layout engine.
 
+    ocr controls optical character recognition for scanned or image-only
+    pages, as one of "auto" (default; recognize text on pages that look
+    scanned), "force" (recognize every page), or "off". It needs the `ocr`
+    extra and the Tesseract engine installed, and only the layout engine
+    uses it.
+
     Raises ConversionError if the PDF cannot be opened or converted, the
-    password is missing or wrong, the pages are out of range, or the engine
-    is unknown or unavailable. Raises TypeError or ValueError for invalid
-    arguments.
+    password is missing or wrong, the pages are out of range, the engine is
+    unknown or unavailable, or OCR is needed but not installed. Raises
+    TypeError or ValueError for invalid arguments.
     """
     selected = get_engine(engine)
+    ocr_mode = _ocr_mode(ocr)
     if pages is not None and (start is not None or end is not None):
         raise ValueError("Pass either pages or start/end, not both.")
     pdf = _load(source)
@@ -87,6 +95,7 @@ def convert(
             source=pdf.path if pdf.path is not None else pdf.data,
             password=password,
             config=config,
+            ocr=ocr_mode,
         )
         pages_converted = selected.convert(job)
     except ConversionError:
@@ -99,6 +108,14 @@ def convert(
 
     output_path = output if isinstance(output, str) else None
     return ConversionResult(output_path=output_path, pages_converted=pages_converted)
+
+
+def _ocr_mode(ocr: str) -> OcrMode:
+    try:
+        return OcrMode(ocr)
+    except ValueError:
+        choices = ", ".join(f'"{mode.value}"' for mode in OcrMode)
+        raise ValueError(f"ocr must be one of {choices}, not {ocr!r}.") from None
 
 
 def _load(source: PdfSource) -> _Pdf:
