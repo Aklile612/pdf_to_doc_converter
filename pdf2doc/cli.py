@@ -8,6 +8,7 @@ import sys
 from pdf2doc import __version__
 from pdf2doc.api import ConversionError, convert
 from pdf2doc.engines import DEFAULT_ENGINE, engine_names, get_engine
+from pdf2doc.layout import OcrMode
 from pdf2doc.validation import (
     ValidationError,
     check_overwrite,
@@ -44,6 +45,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--password",
         help="Password of an encrypted PDF.",
+    )
+    parser.add_argument(
+        "--ocr",
+        choices=[mode.value for mode in OcrMode],
+        default=OcrMode.AUTO.value,
+        help="Read scanned or image-only pages as text with OCR: 'auto' (default) "
+        "only on pages that look scanned, 'force' on every page, 'off' never. "
+        "Needs the 'ocr' extra and Tesseract installed.",
     )
     parser.add_argument(
         "--force",
@@ -85,6 +94,7 @@ def main(argv: list[str] | None = None) -> int:
             end=args.end,
             password=args.password,
             engine=args.engine,
+            ocr=args.ocr,
         )
     except (ValidationError, ConversionError) as exc:
         print(f"pdf2doc: {exc}", file=sys.stderr)
