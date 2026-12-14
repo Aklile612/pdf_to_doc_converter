@@ -78,6 +78,7 @@ PDF page ──extract──► PageContent ──analyze──► PageLayout �
 | `layout/extract/drawings.py` | Horizontal rules, underlines, and the strokes that outline tables. |
 | `layout/extract/tables.py` | Bordered tables: grid, merged cells, and the text in each cell. |
 | `layout/extract/images.py` | Raster images. |
+| `layout/extract/ocr.py` | Optional OCR (Tesseract): a scanned page's image read back as positioned text spans. |
 | `layout/extract/metadata.py` | Title, author, and dates from the PDF's metadata. |
 | `layout/analyze/rows.py` | Spans → visual lines (rows) → horizontally separated segments; bullets. |
 | `layout/analyze/paragraphs.py` | Rows → paragraphs; alignment, indents, tab stops, line pitch. |
@@ -120,7 +121,7 @@ named constants in `model.py`.
 
 ## Where to make a change
 
-**A new engine** (for example OCR, #8)
+**A new engine** (a different way to convert the whole PDF)
 1. Create `pdf2doc/engines/<name>_engine.py` with a class that has `name`,
    `description`, and `convert(job)`, taking a `ConversionJob` and returning
    the number of pages converted. If the engine needs a new option, add a
@@ -130,9 +131,11 @@ named constants in `model.py`.
    import them inside `convert`, and raise `ConversionError` with an install
    hint when they are missing (see `pdf2docx_engine.py`).
 
-**Something new to extract** (for example text colour from fills)
+**Something new to extract** (for example OCR, #8, or text colour from fills)
 - Add the field to the relevant dataclass in `model.py`, fill it in the
-  matching `extract/` module, and use it in `analyze/` or `render/`.
+  matching `extract/` module, and use it in `analyze/` or `render/`. OCR is an
+  example: `extract/ocr.py` reads a scanned page's image back into the same
+  `Span`s the text layer produces, so `analyze` and `render` need no changes.
 
 **A new layout rule** (for example detecting headings)
 - Add the logic to the `analyze/` module that owns the concept, add any

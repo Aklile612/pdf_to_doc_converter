@@ -7,6 +7,13 @@ include breaking changes.
 
 ## [Unreleased]
 
+### Added
+- OCR for scanned and image-only PDFs, via Tesseract (the `ocr` extra:
+  `pip install "pdf2doc-layout[ocr]"`). Recognized words are rebuilt as
+  positioned, editable text, so the page's layout is kept. Choose it with the
+  `--ocr` flag (`auto`, the default, `force`, or `off`) or the `ocr` argument
+  to `convert()`. A missing Tesseract raises a clear install message.
+
 ## [0.1.0] - 2026-12-13
 
 First public release.
