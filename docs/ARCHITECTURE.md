@@ -59,12 +59,13 @@ PDF page ──extract──► PageContent ──analyze──► PageLayout �
 `layout/pipeline.py` is the only module that knows all three steps. It runs:
 
 1. **extract** each page to a `PageContent`;
-2. find the document's margins from where content sits on every page;
+2. group consecutive pages of the same size into a `Section`, and find each
+   section's margins from where content sits on its pages;
 3. **analyze** each page into a `PageLayout` of blocks and assign vertical
    spacing;
 4. **paginate**: decide where Word needs a hard page break and rejoin
    paragraphs the PDF split across pages;
-5. **render** all pages into one `.docx`.
+5. **render** all sections into one `.docx`, one Word section each.
 
 ### Module map
 
@@ -78,7 +79,8 @@ PDF page ──extract──► PageContent ──analyze──► PageLayout �
 | `layout/extract/drawings.py` | Horizontal rules, underlines, and the strokes that outline tables. |
 | `layout/extract/tables.py` | Bordered tables: grid, merged cells, and the text in each cell. |
 | `layout/extract/images.py` | Raster images. |
-| `layout/extract/ocr.py` | Optional OCR (Tesseract): a scanned page's image read back as positioned text spans. |
+| `layout/extract/ocr.py` | Optional OCR (Tesseract): a scanned page's image, turned upright, read back as positioned text spans at shared sizes, with character spacing that matches the scan's widths. |
+| `layout/extract/hocr.py` | Parses Tesseract's hOCR output into lines, words, and picture regions. |
 | `layout/extract/metadata.py` | Title, author, and dates from the PDF's metadata. |
 | `layout/analyze/rows.py` | Spans → visual lines (rows) → horizontally separated segments; bullets. |
 | `layout/analyze/paragraphs.py` | Rows → paragraphs; alignment, indents, tab stops, line pitch. |

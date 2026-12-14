@@ -26,10 +26,10 @@ def _paginate(contents: list[PageContent], config: LayoutConfig = DEFAULT_CONFIG
     return pages
 
 
-def test_bottom_margin_ignores_the_last_page():
+def test_bottom_margin_ignores_the_last_page_and_leaves_slack():
     extents = [Extent(72, 72, 50), Extent(72, 72, 600)]
 
-    assert bottom_margin(extents, DEFAULT_CONFIG) == 50
+    assert bottom_margin(extents, DEFAULT_CONFIG) == 50 - DEFAULT_CONFIG.bottom_margin_slack
 
 
 def test_bottom_margin_is_capped():

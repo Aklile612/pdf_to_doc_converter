@@ -139,6 +139,15 @@ pdf2doc scan.pdf --ocr off   # never OCR
 only when a page is actually scanned. Recognition accuracy depends on the scan
 quality and the language; see `--ocr` and the `ocr` option in `convert()`.
 
+The recognized text keeps the scan's layout:
+
+- Each line sits on its scanned baseline, and is spaced to the scan's width
+  so Word wraps it where the scan does.
+- Typewritten pages get a monospaced font.
+- Pictures in the scan, and pages that are pictures rather than text (a map,
+  a photo), keep their image.
+- A page scanned sideways or upside down is turned upright.
+
 ## Current limitations
 
 The layout engine is new. It does not yet handle:

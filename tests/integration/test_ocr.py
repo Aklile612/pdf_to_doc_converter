@@ -5,54 +5,65 @@ installed (as CI installs it)."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pymupdf
 import pytest
 from docx import Document
 
 from pdf2doc import convert
 from pdf2doc.errors import ConversionError
+from tests import hocr
 
 
 def _text(docx) -> str:
     return "\n".join(p.text for p in Document(docx).paragraphs)
 
 
-def image_only_pdf(path, text_lines: list[str]) -> str:
-    """A PDF whose single page is just an image of text, with no text layer."""
-    source = pymupdf.open()
-    page = source.new_page(width=612, height=792)
-    y = 120
-    for line in text_lines:
-        page.insert_text((96, y), line, fontsize=22)
-        y += 44
-    raster = page.get_pixmap(dpi=200)
-
+def scanned_pdf(path, *pages: tuple[float, float, Callable[[pymupdf.Page], None]]) -> str:
+    """A PDF of image-only pages: each (width, height, draw) draws on a blank
+    page that is then rasterized, so the result has no text layer."""
     scanned = pymupdf.open()
-    scanned.new_page(width=612, height=792).insert_image(
-        pymupdf.Rect(0, 0, 612, 792), pixmap=raster
-    )
+    for width, height, draw in pages:
+        source = pymupdf.open()
+        page = source.new_page(width=width, height=height)
+        draw(page)
+        raster = page.get_pixmap(dpi=200)
+        scanned.new_page(width=width, height=height).insert_image(page.rect, pixmap=raster)
+        source.close()
     scanned.save(path)
     scanned.close()
-    source.close()
     return str(path)
+
+
+def image_only_pdf(path, text_lines: list[str], fontname: str = "helv") -> str:
+    """A scanned Letter page of text lines."""
+
+    def draw(page: pymupdf.Page) -> None:
+        for index, line in enumerate(text_lines):
+            page.insert_text((96, 120 + 44 * index), line, fontname=fontname, fontsize=22)
+
+    return scanned_pdf(path, (612, 792, draw))
 
 
 @pytest.fixture
 def fake_tesseract(monkeypatch):
-    """Make OCR available and return whatever recognized words a test sets."""
+    """Make OCR available and have it recognize the words a test gives, on one line."""
     pytesseract = pytest.importorskip("pytesseract")
     monkeypatch.setattr(pytesseract, "get_tesseract_version", lambda: "5.0.0")
 
     def recognize(words):
-        data = {"text": [], "conf": [], "left": [], "top": [], "width": [], "height": []}
-        for i, word in enumerate(words):
-            data["text"].append(word)
-            data["conf"].append(95)
-            data["left"].append(100 + i * 160)
-            data["top"].append(300)
-            data["width"].append(140)
-            data["height"].append(28)
-        monkeypatch.setattr(pytesseract, "image_to_data", lambda *a, **k: data)
+        boxes = [(300 + i * 400, 400, 640 + i * 400, 450) for i in range(len(words))]
+        line = hocr.line(
+            (300, 400, boxes[-1][2], 450),
+            *(hocr.word(text, box) for text, box in zip(words, boxes, strict=True)),
+            height=46,
+            offset=0,
+        )
+        data = hocr.page(line)
+        upright = {"rotate": 0, "orientation_conf": 30.0}
+        monkeypatch.setattr(pytesseract, "image_to_pdf_or_hocr", lambda *a, **k: data)
+        monkeypatch.setattr(pytesseract, "image_to_osd", lambda *a, **k: upright)
 
     return recognize
 
@@ -131,3 +142,60 @@ def test_ocr_reads_a_real_scanned_page(tmp_path):
     text = _text(str(output)).lower()
     assert "invoice" in text
     assert "12345" in text
+
+
+@pytest.mark.skipif(not _tesseract_installed(), reason="Tesseract engine not installed")
+def test_a_scanned_picture_keeps_its_image(tmp_path):
+    def draw(page: pymupdf.Page) -> None:
+        for index in range(6):
+            page.draw_circle((306, 396), 40 + 45 * index, color=(0, 0, 0), width=3)
+        page.draw_bezier((60, 700), (200, 400), (400, 900), (560, 600), width=4)
+
+    pdf = scanned_pdf(tmp_path / "map.pdf", (612, 792, draw))
+    output = tmp_path / "map.docx"
+
+    convert(pdf, str(output))
+
+    document = Document(str(output))
+    assert len(document.inline_shapes) == 1
+    assert _text(str(output)).strip() == ""
+
+
+@pytest.mark.skipif(not _tesseract_installed(), reason="Tesseract engine not installed")
+def test_a_typewritten_scan_gets_a_monospaced_font(tmp_path):
+    lines = [
+        "Alle uien, kerrie en zout bij",
+        "de linzen voegen. Alles aan de",
+        "kook brengen. Van de bloem met",
+    ]
+    pdf = image_only_pdf(tmp_path / "typed.pdf", lines, fontname="cour")
+    output = tmp_path / "typed.docx"
+
+    convert(pdf, str(output))
+
+    document = Document(str(output))
+    assert document.styles["Normal"].font.name == "Courier New"
+    assert "kerrie" in _text(str(output))
+
+
+@pytest.mark.skipif(not _tesseract_installed(), reason="Tesseract engine not installed")
+def test_a_sideways_scan_becomes_an_upright_page(tmp_path):
+    lines = [
+        "The sequencer records every track",
+        "and plays it back in perfect time.",
+        "Each song keeps its tempo and its",
+        "sounds, ready for the next session.",
+    ]
+
+    def draw(page: pymupdf.Page) -> None:
+        for index, line in enumerate(lines * 4):
+            page.insert_text((80 + 32 * index, 560), line, fontsize=16, rotate=90)
+
+    pdf = scanned_pdf(tmp_path / "sideways.pdf", (792, 612, draw))
+    output = tmp_path / "sideways.docx"
+
+    convert(pdf, str(output))
+
+    section = Document(str(output)).sections[0]
+    assert section.page_width < section.page_height
+    assert "sequencer records every track" in _text(str(output))
