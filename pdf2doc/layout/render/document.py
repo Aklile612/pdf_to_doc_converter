@@ -21,10 +21,10 @@ from pdf2doc.layout.model import (
     DocumentInfo,
     DocumentSetup,
     Margins,
-    PageLayout,
     Paragraph,
     PictureBlock,
     RuleBlock,
+    Section,
     TableBlock,
 )
 from pdf2doc.layout.render.graphics import render_picture, render_rule
@@ -39,32 +39,28 @@ _ZIP_FILE_MODE = 0o600 << 16
 
 
 def render(
-    pages: list[PageLayout], setup: DocumentSetup, output: str | BinaryIO, config: LayoutConfig
+    sections: list[Section], setup: DocumentSetup, output: str | BinaryIO, config: LayoutConfig
 ) -> None:
-    """Build the .docx for the analyzed pages and save it to output, a path
+    """Build the .docx for the analyzed sections and save it to output, a path
     or a writable binary stream."""
     document = Document()
     _set_defaults(document, setup.body)
     _set_properties(document, setup.info)
     _add_font_hints(document, setup.font_classes)
-    section = document.sections[0]
-    previous_size = None
 
-    for page in pages:
-        size = (page.width, page.height)
-        if previous_size is None:
-            _set_geometry(section, size, setup.margins)
-        elif size != previous_size:
-            section = document.add_section(WD_SECTION.NEW_PAGE)
-            _set_geometry(section, size, setup.margins)
-        elif page.break_before and page.blocks:
-            page.blocks[0].page_break_before = True
-        elif page.break_before:
-            document.add_paragraph().paragraph_format.page_break_before = True
-        previous_size = size
-
-        for block in page.blocks:
-            _render_block(document, block, setup, config)
+    for index, section in enumerate(sections):
+        word_section = (
+            document.sections[0] if index == 0 else document.add_section(WD_SECTION.NEW_PAGE)
+        )
+        for number, page in enumerate(section.pages):
+            if number == 0:
+                _set_geometry(word_section, (page.width, page.height), section.margins)
+            elif page.break_before and page.blocks:
+                page.blocks[0].page_break_before = True
+            elif page.break_before:
+                document.add_paragraph().paragraph_format.page_break_before = True
+            for block in page.blocks:
+                _render_block(document, block, setup.body, section.margins, config)
 
     body_element = document.element.body
     if len(body_element) < 2 or body_element[-2].tag == qn("w:tbl"):
@@ -72,11 +68,13 @@ def render(
     _save(document, output)
 
 
-def _render_block(document, block: Block, setup: DocumentSetup, config: LayoutConfig) -> None:
+def _render_block(
+    document, block: Block, body: BodyFont, margins: Margins, config: LayoutConfig
+) -> None:
     if isinstance(block, Paragraph):
-        render_paragraph(document, block, setup.body, config)
+        render_paragraph(document, block, body, config)
     elif isinstance(block, TableBlock):
-        render_table(document, block, setup.body, setup.margins, config)
+        render_table(document, block, body, margins, config)
     elif isinstance(block, PictureBlock):
         render_picture(document, block)
     elif isinstance(block, RuleBlock):
