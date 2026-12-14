@@ -51,7 +51,8 @@ def bottom_margin(extents: list[Extent | None], config: LayoutConfig) -> float:
     full_pages = [e for e in extents[:-1] if e is not None] or [e for e in extents if e]
     if not full_pages:
         return DEFAULT_MARGIN
-    return max(0.0, min(min(e.bottom_gap for e in full_pages), config.max_bottom_margin))
+    gap = min(e.bottom_gap for e in full_pages) - config.bottom_margin_slack
+    return max(0.0, min(gap, config.max_bottom_margin))
 
 
 def paginate(

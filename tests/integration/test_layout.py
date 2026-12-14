@@ -185,3 +185,25 @@ def test_layout_output_has_single_section_and_no_phantom_tables(tmp_path, multi_
         "Page 2 content",
         "Page 3 content",
     ]
+
+
+def test_pages_of_different_sizes_get_their_own_section_and_margins(tmp_path):
+    pdf = tmp_path / "sizes.pdf"
+    document = pymupdf.open()
+    last_line = "Last line of a small page"
+    small_width = round(40 + text_width(last_line))
+    small = document.new_page(width=small_width, height=60)
+    small.insert_text((20, 50), last_line, fontsize=SIZE)
+    letter = document.new_page(width=612, height=792)
+    letter.insert_text((LEFT, 90), "first line of a letter page", fontsize=SIZE)
+    document.save(pdf)
+    document.close()
+
+    converted = _convert(str(pdf), tmp_path)
+
+    assert [p.text for p in _paragraphs(converted)] == [
+        "Last line of a small page",
+        "first line of a letter page",
+    ]
+    geometry = [(round(s.page_width.pt), round(s.left_margin.pt)) for s in converted.sections]
+    assert geometry == [(small_width, 20), (612, LEFT)]

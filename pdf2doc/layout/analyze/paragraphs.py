@@ -3,7 +3,6 @@ tab stops, and line spacing."""
 
 from __future__ import annotations
 
-import statistics
 from itertools import pairwise
 
 from pdf2doc.layout.config import LayoutConfig
@@ -25,7 +24,20 @@ def build_paragraphs(
     prefer_justify = _prefers_justify(paragraphs, right, config)
     for paragraph in paragraphs:
         _format(paragraph, left, right, right_edges, prefer_justify, config)
+    for paragraph, following in pairwise(paragraphs):
+        _single_line_pitch(paragraph, following, config)
     return paragraphs
+
+
+def _single_line_pitch(paragraph: Paragraph, following: Paragraph, config: LayoutConfig) -> None:
+    """A one-line paragraph has no line spacing of its own to measure. When a
+    paragraph of the same size follows closer than the default spacing, as in
+    a list of one-line items, that distance is its line spacing."""
+    if len(paragraph.rows) != 1 or abs(following.size - paragraph.size) > config.size_tolerance:
+        return
+    pitch = following.first_baseline - paragraph.last_baseline
+    if 0 < pitch < paragraph.line_pitch:
+        paragraph.line_pitch = pitch
 
 
 def continues(
@@ -62,8 +74,9 @@ def continues(
 
 
 def line_pitch(rows: list[Row]) -> float:
-    """The typical distance between consecutive baselines."""
-    return statistics.median(b.baseline - a.baseline for a, b in pairwise(rows))
+    """The average distance between consecutive baselines, so the paragraph
+    is as tall as in the PDF even where scanned lines sit unevenly."""
+    return (rows[-1].baseline - rows[0].baseline) / (len(rows) - 1)
 
 
 def _wrapped(previous: Row, row: Row, right: float, config: LayoutConfig) -> bool:

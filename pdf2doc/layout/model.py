@@ -43,6 +43,9 @@ class Span:
     superscript: bool = False
     link: str | None = None
     underline: bool = False
+    spacing: float = 0.0
+    """Points added after each character, so text set in a substitute font is
+    as wide as in the PDF."""
 
     @property
     def center_x(self) -> float:
@@ -272,6 +275,15 @@ class Margins:
     bottom: float
 
 
+@dataclass
+class Section:
+    """Consecutive pages of one size, which become one Word section with its
+    own page size and margins."""
+
+    pages: list[PageLayout]
+    margins: Margins
+
+
 @dataclass(frozen=True)
 class BodyFont:
     family: str
@@ -298,7 +310,6 @@ class DocumentSetup:
     "roman", "modern"), so Word picks a similar fallback when it is missing.
     """
 
-    margins: Margins
     body: BodyFont
     font_classes: dict[str, str]
     info: DocumentInfo = DocumentInfo()

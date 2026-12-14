@@ -13,7 +13,12 @@ from docx.shared import Pt, RGBColor
 
 from pdf2doc.layout.config import LayoutConfig
 from pdf2doc.layout.model import BodyFont, Paragraph, Row, Span
-from pdf2doc.layout.render.oxml import bottom_border, disable_contextual_spacing, half_point
+from pdf2doc.layout.render.oxml import (
+    bottom_border,
+    character_spacing,
+    disable_contextual_spacing,
+    half_point,
+)
 
 _ALIGNMENT = {
     "left": WD_PARAGRAPH_ALIGNMENT.LEFT,
@@ -37,6 +42,7 @@ class _Style:
     color: str | None
     underline: bool
     superscript: bool
+    spacing: float
 
 
 def render_paragraph(container, block: Paragraph, body: BodyFont, config: LayoutConfig) -> None:
@@ -138,6 +144,7 @@ def _style(span: Span, family: str) -> _Style:
         color=span.color,
         underline=span.underline,
         superscript=span.superscript,
+        spacing=round(span.spacing * 20) / 20,
     )
 
 
@@ -161,6 +168,8 @@ def _add_run(paragraph, text: str, style: _Style, body: BodyFont, hyperlink) -> 
         font.underline = True
     if style.superscript:
         font.superscript = True
+    if style.spacing:
+        character_spacing(run, style.spacing)
     if hyperlink is not None:
         hyperlink.append(run._r)
 

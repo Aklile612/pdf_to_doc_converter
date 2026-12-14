@@ -18,7 +18,7 @@ from pdf2doc.layout.analyze import (
 from pdf2doc.layout.analyze.pagination import DEFAULT_MARGIN
 from pdf2doc.layout.config import DEFAULT_CONFIG, LayoutConfig
 from pdf2doc.layout.extract import OcrMode, extract_page, read_info
-from pdf2doc.layout.model import BodyFont, DocumentSetup, Margins, PageContent, Span
+from pdf2doc.layout.model import BodyFont, DocumentSetup, Margins, PageContent, Section, Span
 from pdf2doc.layout.render import render
 
 _DEFAULT_BODY = BodyFont(family="Calibri", size=11.0)
@@ -34,6 +34,30 @@ def build_docx(
     """Convert the given pages of document to output (a path or a writable
     binary stream); return the page count. ocr controls OCR (see OcrMode)."""
     contents = [extract_page(document[index], config, ocr) for index in page_indexes]
+    sections = [_layout_section(run, config) for run in _same_size_runs(contents)]
+    setup = DocumentSetup(
+        body=_body_font(contents),
+        font_classes=_font_classes(contents),
+        info=read_info(document),
+    )
+    render(sections, setup, output, config)
+    return len(contents)
+
+
+def _same_size_runs(contents: list[PageContent]) -> list[list[PageContent]]:
+    """Split the pages into runs of consecutive pages of the same size."""
+    runs: list[list[PageContent]] = []
+    for content in contents:
+        if runs and (runs[-1][0].width, runs[-1][0].height) == (content.width, content.height):
+            runs[-1].append(content)
+        else:
+            runs.append([content])
+    return runs
+
+
+def _layout_section(contents: list[PageContent], config: LayoutConfig) -> Section:
+    """Lay out consecutive pages of one size, with margins taken from where
+    their content sits."""
     extents = [page_extent(content) for content in contents]
     found = [extent for extent in extents if extent is not None]
     left = max(0.0, min((e.left for e in found), default=DEFAULT_MARGIN))
@@ -47,15 +71,7 @@ def build_docx(
 
     bottom = bottom_margin(extents, config)
     paginate(pages, extents, bottom, right_gap, config)
-
-    setup = DocumentSetup(
-        margins=Margins(left, right_gap, top, bottom),
-        body=_body_font(contents),
-        font_classes=_font_classes(contents),
-        info=read_info(document),
-    )
-    render(pages, setup, output, config)
-    return len(pages)
+    return Section(pages=pages, margins=Margins(left, right_gap, top, bottom))
 
 
 def _all_spans(content: PageContent) -> Iterator[Span]:
