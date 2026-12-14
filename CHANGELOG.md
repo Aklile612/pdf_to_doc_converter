@@ -13,6 +13,19 @@ include breaking changes.
   positioned, editable text, so the page's layout is kept. Choose it with the
   `--ocr` flag (`auto`, the default, `force`, or `off`) or the `ocr` argument
   to `convert()`. A missing Tesseract raises a clear install message.
+  Each recognized line sits on its scanned baseline at one shared font size,
+  with character spacing that matches the scan's line widths so Word wraps
+  lines where the scan does. Typewritten pages get a monospaced font, pictures
+  in a scan keep their image, and sideways or upside-down pages are turned
+  upright.
+
+### Changed
+- Pages of different sizes become separate Word sections, each with its own
+  page size and margins.
+- A paragraph's line spacing is the average distance between its lines, so it
+  is as tall as in the PDF.
+- The bottom margin leaves 1.5 points of slack so rounding in Word cannot push
+  a page's last line onto the next page.
 
 ## [0.1.0] - 2026-12-13
 
