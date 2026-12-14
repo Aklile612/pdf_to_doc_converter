@@ -26,6 +26,15 @@ def test_lines_that_wrap_at_the_margin_merge_into_one_paragraph():
     assert paragraphs[0].line_pitch == 13
 
 
+def test_unevenly_spaced_lines_keep_the_paragraph_height():
+    baselines = [100, 112.6, 125.6, 138.0, 151.6]
+    rows = [span("wrapped line of a scanned page", LEFT, y, x1=538) for y in baselines[:-1]]
+    paragraphs = _paragraphs([*rows, span("last line", LEFT, baselines[-1])])
+
+    assert len(paragraphs) == 1
+    assert paragraphs[0].line_pitch == pytest.approx((151.6 - 100) / 4)
+
+
 def test_line_ending_well_short_of_the_margin_ends_the_paragraph():
     paragraphs = _paragraphs([span("Short line.", LEFT, 100), span("New paragraph", LEFT, 113)])
 
