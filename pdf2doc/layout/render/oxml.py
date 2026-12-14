@@ -18,6 +18,11 @@ _PPR_AFTER_BORDER = (
     "w:pPrChange",
 )  # fmt: skip
 _PPR_AFTER_CONTEXTUAL = _PPR_AFTER_BORDER[_PPR_AFTER_BORDER.index("w:mirrorIndents") :]
+_RPR_AFTER_SPACING = (
+    "w:w", "w:kern", "w:position", "w:sz", "w:szCs", "w:highlight", "w:u", "w:effect",
+    "w:bdr", "w:shd", "w:fitText", "w:vertAlign", "w:rtl", "w:cs", "w:em", "w:lang",
+    "w:eastAsianLayout", "w:specVanish", "w:oMath",
+)  # fmt: skip
 _TBLPR_AFTER_INDENT = (
     "w:tblBorders", "w:shd", "w:tblLayout", "w:tblCellMar", "w:tblLook", "w:tblCaption",
     "w:tblDescription", "w:tblPrChange",
@@ -41,6 +46,13 @@ def disable_contextual_spacing(paragraph) -> None:
     element = OxmlElement("w:contextualSpacing")
     element.set(qn("w:val"), "0")
     paragraph._p.get_or_add_pPr().insert_element_before(element, *_PPR_AFTER_CONTEXTUAL)
+
+
+def character_spacing(run, points: float) -> None:
+    """Add points of space after each character of the run; negative condenses."""
+    element = OxmlElement("w:spacing")
+    element.set(qn("w:val"), str(round(points * 20)))
+    run._r.get_or_add_rPr().insert_element_before(element, *_RPR_AFTER_SPACING)
 
 
 def set_table_indent(table, indent: float) -> None:
