@@ -1,7 +1,7 @@
-"""OCR extraction: recognized words become positioned spans, low-confidence
-words are dropped, and a missing Tesseract is reported, not crashed on.
-Recognition is mocked here; a real end-to-end run lives in
-tests/integration/test_ocr.py."""
+"""OCR extraction: Tesseract's lines become spans that share a baseline and a
+size, picture regions and picture-like pages keep their image, and a missing
+Tesseract is reported, not crashed on. Tesseract is mocked with hOCR built in
+tests/hocr.py; a real end-to-end run lives in tests/integration/test_ocr.py."""
 
 from __future__ import annotations
 
@@ -11,62 +11,246 @@ import pymupdf
 import pytest
 
 from pdf2doc.errors import ConversionError
-from pdf2doc.layout.config import DEFAULT_CONFIG
-from pdf2doc.layout.extract.ocr import (
-    OcrMode,
-    ensure_available,
-    ocr_page,
-    should_ocr,
-)
+from pdf2doc.layout.config import DEFAULT_CONFIG, LayoutConfig
+from pdf2doc.layout.extract.ocr import OcrMode, ensure_available, recognize_page, should_ocr
 from pdf2doc.layout.model import Picture
+from tests import hocr
+
+SCALE = 612 / 2550
+"""PDF points per pixel of a Letter page rendered at 300 dpi."""
 
 
-def _blank_page() -> pymupdf.Page:
+def px(points: float) -> int:
+    return round(points / SCALE)
+
+
+def ink_box(text: str, fontname: str, x: float, baseline: float, size: float) -> hocr.Box:
+    """The box Tesseract reports for a word: around its ink, not its advance."""
+    font = pymupdf.Font(fontname)
+    first, last = ord(text[0]), ord(text[-1])
+    lead = font.glyph_bbox(first).x0 * size
+    end = (font.text_length(text, 1) - font.glyph_advance(last) + font.glyph_bbox(last).x1) * size
+    return (px(x + lead), px(baseline - 0.75 * size), px(x + end), px(baseline))
+
+
+def sans_word(text: str, x: float, baseline: float, size: float, confidence: int = 95) -> str:
+    return hocr.word(text, ink_box(text, "helv", x, baseline, size), confidence)
+
+
+def mono_word(text: str, x: float, baseline: float, size: float) -> str:
+    return hocr.word(text, ink_box(text, "cour", x, baseline, size))
+
+
+def text_line(*words: str, baseline: float, size: float, height_factor: float = 1.08) -> str:
+    box = (px(50), px(baseline - size), px(550), px(baseline))
+    return hocr.line(box, *words, height=px(size / height_factor), offset=0)
+
+
+def letter_page() -> pymupdf.Page:
     return pymupdf.open().new_page(width=612, height=792)
 
 
-def _words(**columns) -> dict:
-    return columns
-
-
-def test_ocr_page_turns_words_into_positioned_spans(monkeypatch):
+@pytest.fixture
+def tesseract(monkeypatch):
+    """Make Tesseract return the given hOCR, and find the page turned by turn
+    degrees; returns the images it was given to read."""
     pytesseract = pytest.importorskip("pytesseract")
-    data = _words(
-        text=["", "Invoice", "12345"],
-        conf=[-1, 96, 91],
-        left=[0, 300, 600],
-        top=[0, 600, 600],
-        width=[0, 150, 120],
-        height=[0, 30, 30],
+    images = []
+
+    def answer(data: bytes, turn: int = 0, confidence: float = 30.0) -> list:
+        def read(image, **kwargs):
+            images.append(image)
+            return data
+
+        orientation = {"rotate": turn, "orientation_conf": confidence}
+        monkeypatch.setattr(pytesseract, "image_to_pdf_or_hocr", read)
+        monkeypatch.setattr(pytesseract, "image_to_osd", lambda *a, **k: orientation)
+        return images
+
+    return answer
+
+
+def test_words_of_a_line_share_its_baseline_and_size(tesseract):
+    tesseract(
+        hocr.page(
+            text_line(
+                sans_word("Short", 72, 100, 10),
+                sans_word("gypsy", 110, 104, 10),
+                baseline=100,
+                size=10,
+            )
+        )
     )
-    monkeypatch.setattr(pytesseract, "image_to_data", lambda *a, **k: data)
 
-    spans = ocr_page(_blank_page(), DEFAULT_CONFIG)
+    spans = recognize_page(letter_page(), [], DEFAULT_CONFIG).spans
 
-    assert [s.text for s in spans] == ["Invoice", "12345"]
-    scale = 72.0 / DEFAULT_CONFIG.ocr_dpi
-    first = spans[0]
-    assert first.x0 == pytest.approx(300 * scale)
-    assert first.x1 == pytest.approx(450 * scale)
-    assert first.size == pytest.approx(30 * scale)
-    assert first.color == "000000"
+    assert [s.text for s in spans] == ["Short ", "gypsy"]
+    assert spans[0].baseline == spans[1].baseline == pytest.approx(100, abs=0.3)
+    assert spans[0].size == spans[1].size
 
 
-def test_ocr_page_drops_low_confidence_words(monkeypatch):
-    pytesseract = pytest.importorskip("pytesseract")
-    data = _words(
-        text=["solid", "noise"],
-        conf=[95, 10],
-        left=[10, 10],
-        top=[10, 50],
-        width=[40, 40],
-        height=[20, 20],
+def test_size_matches_the_scan_rounded_down_to_a_half_point(tesseract):
+    words = [
+        sans_word(w, 72 + 60 * i, 100, 10.3) for i, w in enumerate("The quick brown fox".split())
+    ]
+    tesseract(hocr.page(text_line(*words, baseline=100, size=10.3)))
+
+    spans = recognize_page(letter_page(), [], DEFAULT_CONFIG).spans
+
+    assert spans[0].size == 10.0
+
+
+def test_size_comes_from_widths_when_the_scan_reports_unusual_line_heights(tesseract):
+    sentence = "Alle uien kerrie en zout bij de linzen voegen"
+    words = [sans_word(w, 72 + 50 * i, 100, 10.3) for i, w in enumerate(sentence.split())]
+    tesseract(hocr.page(text_line(*words, baseline=100, size=10.3, height_factor=1.6)))
+
+    spans = recognize_page(letter_page(), [], DEFAULT_CONFIG).spans
+
+    assert spans[0].size == 10.0
+
+
+def test_body_lines_share_one_size_and_a_heading_keeps_its_own(tesseract):
+    tesseract(
+        hocr.page(
+            text_line(sans_word("Heading", 72, 80, 20), baseline=80, size=20),
+            text_line(sans_word("first", 72, 120, 10), baseline=120, size=10),
+            text_line(sans_word("second", 72, 134, 10.6), baseline=134, size=10.6),
+        )
     )
-    monkeypatch.setattr(pytesseract, "image_to_data", lambda *a, **k: data)
 
-    spans = ocr_page(_blank_page(), DEFAULT_CONFIG)
+    spans = recognize_page(letter_page(), [], DEFAULT_CONFIG).spans
+    sizes = {s.text: s.size for s in spans}
 
-    assert [s.text for s in spans] == ["solid"]
+    assert sizes["first"] == sizes["second"]
+    assert sizes["Heading"] > 1.5 * sizes["first"]
+
+
+def test_a_line_of_only_unreliable_words_is_dropped_as_noise(tesseract):
+    words = [sans_word(w, 72 + 60 * i, 100, 10) for i, w in enumerate("one two three".split())]
+    tesseract(
+        hocr.page(
+            text_line(*words, baseline=100, size=10),
+            text_line(sans_word("~.", 72, 130, 10, confidence=10), baseline=130, size=10),
+        )
+    )
+
+    spans = recognize_page(letter_page(), [], DEFAULT_CONFIG).spans
+
+    assert [s.text.strip() for s in spans] == ["one", "two", "three"]
+
+
+def test_an_uncertain_word_beside_reliable_ones_is_kept(tesseract):
+    words = [sans_word(w, 72 + 60 * i, 100, 10) for i, w in enumerate("de soep is".split())]
+    words.append(sans_word("klaar.", 252, 100, 10, confidence=33))
+    tesseract(hocr.page(text_line(*words, baseline=100, size=10)))
+
+    spans = recognize_page(letter_page(), [], DEFAULT_CONFIG).spans
+
+    assert spans[-1].text == "klaar."
+
+
+def test_a_page_of_mostly_unreliable_words_stays_a_picture(tesseract):
+    words = [sans_word(f"w{i}", 72 + 40 * i, 100, 10, confidence=20) for i in range(6)]
+    words.append(sans_word("label", 400, 100, 10))
+    tesseract(hocr.page(text_line(*words, baseline=100, size=10)))
+
+    assert recognize_page(letter_page(), [], DEFAULT_CONFIG) is None
+
+
+def test_a_page_without_words_stays_a_picture(tesseract):
+    tesseract(hocr.page())
+
+    assert recognize_page(letter_page(), [], DEFAULT_CONFIG) is None
+
+
+def test_photo_regions_become_pictures_and_their_words_are_dropped(tesseract):
+    tesseract(
+        hocr.page(
+            hocr.photo((px(72), px(200), px(400), px(500))),
+            text_line(sans_word("caption", 72, 520, 10), baseline=520, size=10),
+            text_line(sans_word("inside", 100, 300, 10), baseline=300, size=10),
+        )
+    )
+
+    page = recognize_page(letter_page(), [], DEFAULT_CONFIG)
+    spans, pictures = page.spans, page.pictures
+
+    assert [s.text for s in spans] == ["caption"]
+    assert len(pictures) == 1
+    assert (pictures[0].x0, pictures[0].y1) == pytest.approx((72, 500), abs=0.3)
+    assert pictures[0].data.startswith(b"\x89PNG")
+
+
+def test_the_scan_is_dropped_and_smaller_images_are_kept(tesseract):
+    tesseract(hocr.page(text_line(sans_word("text", 72, 100, 10), baseline=100, size=10)))
+    scan = Picture(0, 0, 612, 792, b"scan")
+    logo = Picture(400, 40, 500, 90, b"logo")
+
+    pictures = recognize_page(letter_page(), [scan, logo], DEFAULT_CONFIG).pictures
+
+    assert pictures == [logo]
+
+
+def test_a_sideways_page_is_read_upright_and_gets_upright_dimensions(tesseract):
+    images = tesseract(
+        hocr.page(text_line(sans_word("text", 72, 100, 10), baseline=100, size=10)), turn=90
+    )
+    logo = Picture(400, 40, 500, 90, b"logo")
+
+    page = recognize_page(letter_page(), [logo], DEFAULT_CONFIG)
+
+    assert images[0].size == (3300, 2550)
+    assert (page.width, page.height) == pytest.approx((792, 612), abs=0.5)
+    picture = page.pictures[0]
+    box = (picture.x0, picture.y0, picture.x1, picture.y1)
+    assert box == pytest.approx((702, 400, 752, 500), abs=0.5)
+    assert picture.data.startswith(b"\x89PNG")
+
+
+def test_a_page_is_not_turned_when_its_orientation_is_uncertain(tesseract):
+    images = tesseract(
+        hocr.page(text_line(sans_word("text", 72, 100, 10), baseline=100, size=10)),
+        turn=90,
+        confidence=5.0,
+    )
+
+    page = recognize_page(letter_page(), [], DEFAULT_CONFIG)
+
+    assert images[0].size == (2550, 3300)
+    assert (page.width, page.height) == pytest.approx((612, 792))
+
+
+def test_typewritten_pages_get_a_monospaced_font(tesseract):
+    words = [
+        mono_word(w, 72 + 50 * i, 100, 10.3)
+        for i, w in enumerate("Alle uien kerrie zout bij linzen".split())
+    ]
+    tesseract(hocr.page(text_line(*words, baseline=100, size=10.3, height_factor=1.24)))
+
+    spans = recognize_page(letter_page(), [], DEFAULT_CONFIG).spans
+
+    assert spans[0].font.family == "Courier New"
+    assert spans[0].size == 10.0
+
+
+def test_proportional_pages_get_a_sans_font(tesseract):
+    sentence = "The quick brown jumps over lazy dogs"
+    words = [sans_word(w, 72 + 55 * i, 100, 10) for i, w in enumerate(sentence.split())]
+    tesseract(hocr.page(text_line(*words, baseline=100, size=10)))
+
+    spans = recognize_page(letter_page(), [], DEFAULT_CONFIG).spans
+
+    assert spans[0].font.family == "Arial"
+
+
+def test_very_large_pages_are_read_at_a_lower_resolution(tesseract):
+    images = tesseract(hocr.page())
+
+    recognize_page(letter_page(), [], LayoutConfig(ocr_max_pixels=1_000_000))
+
+    width, height = images[0].size
+    assert width * height <= 1_000_000
 
 
 def test_ensure_available_without_pytesseract_explains_install(monkeypatch):
@@ -88,25 +272,20 @@ def test_ensure_available_without_tesseract_binary_explains_install(monkeypatch)
         ensure_available()
 
 
-def _picture(x0, y0, x1, y1) -> Picture:
-    return Picture(x0=x0, y0=y0, x1=x1, y1=y1, data=b"")
-
-
 PAGE = pymupdf.Rect(0, 0, 612, 792)
+FULL_PAGE = [Picture(0, 0, 612, 792, b"")]
 
 
 def test_auto_ocrs_a_page_sized_image_with_no_text():
-    full_page = [_picture(0, 0, 612, 792)]
-    assert should_ocr(OcrMode.AUTO, 0, full_page, PAGE, DEFAULT_CONFIG)
+    assert should_ocr(OcrMode.AUTO, 0, FULL_PAGE, PAGE, DEFAULT_CONFIG)
 
 
 def test_auto_skips_a_page_that_already_has_text():
-    full_page = [_picture(0, 0, 612, 792)]
-    assert not should_ocr(OcrMode.AUTO, 500, full_page, PAGE, DEFAULT_CONFIG)
+    assert not should_ocr(OcrMode.AUTO, 500, FULL_PAGE, PAGE, DEFAULT_CONFIG)
 
 
 def test_auto_skips_a_small_figure():
-    small = [_picture(0, 0, 100, 100)]
+    small = [Picture(0, 0, 100, 100, b"")]
     assert not should_ocr(OcrMode.AUTO, 0, small, PAGE, DEFAULT_CONFIG)
 
 
@@ -115,5 +294,4 @@ def test_force_ocrs_even_a_plain_text_page():
 
 
 def test_off_never_ocrs():
-    full_page = [_picture(0, 0, 612, 792)]
-    assert not should_ocr(OcrMode.OFF, 0, full_page, PAGE, DEFAULT_CONFIG)
+    assert not should_ocr(OcrMode.OFF, 0, FULL_PAGE, PAGE, DEFAULT_CONFIG)
