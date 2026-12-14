@@ -76,19 +76,58 @@ class LayoutConfig:
     # Pagination
     max_bottom_margin: float = 72.0
     """Largest bottom margin taken from the PDF."""
+    bottom_margin_slack: float = 1.5
+    """Points taken off the measured bottom margin so that rounding in Word's
+    line layout cannot push a page's last line onto the next page. Smaller
+    than any line, so no extra line can fit."""
 
     # OCR
     ocr_language: str = "eng"
     """Tesseract language(s) to recognize, e.g. "eng" or "eng+deu" (see #10)."""
     ocr_dpi: int = 300
-    """Resolution at which pages are rendered for OCR; 300 suits most scans."""
+    """Resolution at which pages are rendered for OCR; 300 suits most scans, and
+    higher resolutions read no better."""
+    ocr_max_pixels: int = 25_000_000
+    """Largest page image rendered for OCR; very large pages are read at a lower
+    resolution so they fit."""
     ocr_min_confidence: float = 40.0
-    """Recognized words below this Tesseract confidence (0-100) are dropped."""
+    """Tesseract confidence (0-100) a word needs to count as reliable. A line
+    with no reliable word is noise and dropped; a less certain word beside
+    reliable ones is real text read imperfectly and kept."""
+    ocr_min_reliable_share: float = 0.75
+    """A page is read as text only if at least this share of its recognized words
+    reach ocr_min_confidence; otherwise it is a picture (a map, a photo) and its
+    image is kept as it is."""
+    ocr_size_tolerance: float = 0.25
+    """A font size measured from word widths is used only if it is within this
+    fraction of the size the line's height suggests."""
+    ocr_calibration_letters: int = 15
+    """Letters a line needs for its width to calibrate the page's font sizes
+    against its line heights."""
+    ocr_size_group: float = 0.15
+    """Lines whose font sizes differ by less than this fraction get one shared size."""
+    ocr_max_spacing: float = 0.15
+    """Largest character spacing, as a fraction of the font size, used to make
+    recognized text as wide as in the scan; more than that suggests a misread."""
+    ocr_width_slack: float = 0.25
+    """How much narrower than in the scan, as a fraction of the font size, a run
+    of recognized text is set, so rounding cannot make a line that fills the
+    text width wrap. Less than any word, so no extra word fits."""
+    ocr_mono_residual: float = 0.35
+    """A page is typewritten, and gets a monospaced font, when its word widths fit
+    pitch x letters to within this many characters (standard deviation). Scanned
+    typewriter text measures 0.1-0.25, proportional fonts 0.45 or more."""
+    ocr_mono_min_words: int = 5
+    """Fewest words of two or more letters needed to judge a page typewritten."""
     ocr_text_char_threshold: int = 8
     """In auto mode, a page with more extractable characters than this is not a scan."""
     ocr_image_coverage: float = 0.5
     """In auto mode, a scan is marked when one image covers at least this fraction of
     the page; such page-sized images are replaced by the recognized text."""
+    ocr_orientation_confidence: float = 14.0
+    """Tesseract's confidence in a page's orientation needed before a page whose
+    text runs sideways or upside down is turned upright; below it the page is
+    read as it is."""
 
 
 DEFAULT_CONFIG = LayoutConfig()
