@@ -31,7 +31,12 @@ class Pdf2DocxEngine:
             converter = Converter(stream=job.source, password=job.password)
         try:
             with _quiet_logging():
-                converter.convert(job.output, pages=list(job.pages))
+                converter.convert(
+                    job.output,
+                    pages=list(job.pages),
+                    multi_processing=job.workers > 1,
+                    cpu_count=job.workers,
+                )
             return sum(1 for page in converter.pages if page.finalized)
         finally:
             converter.close()

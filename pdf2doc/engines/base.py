@@ -28,6 +28,8 @@ class ConversionJob:
     """Thresholds for the layout engine; other engines may ignore them."""
     ocr: OcrMode = OcrMode.AUTO
     """OCR mode for scanned or image-only pages; engines without OCR ignore it."""
+    workers: int = 1
+    """How many worker processes to convert pages in; 1 keeps it single-process."""
 
 
 class Engine(Protocol):
