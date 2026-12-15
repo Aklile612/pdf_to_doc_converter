@@ -324,3 +324,85 @@ def test_hidden_word_traces_share_line_size(tmp_path):
         "".join(span.text for span in row) == "Varied sized words share one line"
         for row in rows.values()
     )
+
+
+@pytest.mark.parametrize(
+    ("art", "ocr"),
+    [
+        ("color", "off"),
+        ("grayscale", "auto"),
+        ("gradient", "auto"),
+        ("shadow", "off"),
+        ("rule", "off"),
+        ("separate", "off"),
+    ],
+)
+def test_searchable_scan_crops_only_isolated_raster_art(tmp_path, monkeypatch, art, ocr):
+    from pdf2doc.layout.config import LayoutConfig
+    from pdf2doc.layout.extract import OcrMode, extract_page
+
+    monkeypatch.setitem(__import__("sys").modules, "pytesseract", None)
+    lines = tuple(
+        (75, y, "Printed text remains editable after conversion.")
+        for y in (*range(68, 230, 22), *range(553, 730, 22))
+    ) + tuple((392, y, "Text by the figure") for y in range(320, 465, 23))
+    figure = pymupdf.Rect(90, 275, 363, 498)
+
+    def draw(page):
+        if art == "gradient":
+            for x in range(612):
+                shade = 0.66 + 0.33 * x / 611
+                page.draw_rect(pymupdf.Rect(x, 0, x + 1, 792), color=None, fill=(shade,) * 3)
+        elif art == "shadow":
+            page.draw_polyline(
+                [(0, 0), (410, 0), (100, 792), (0, 792), (0, 0)],
+                color=None,
+                fill=(0.66,) * 3,
+            )
+        elif art == "rule":
+            page.draw_line((70, 376), (370, 376), color=(0, 0, 0))
+        elif art != "separate":
+            colors = [(0.1, 0.4, 0.65), (0.9, 0.8, 0.2), (0.4, 0.15, 0.1)]
+            if art == "grayscale":
+                colors = [(value,) * 3 for value in (0.2, 0.5, 0.8)]
+            page.draw_rect(figure, fill=colors[0], width=2)
+            page.draw_circle((181, 361), 56, color=None, fill=colors[1])
+            page.draw_polyline(
+                [(237, 461), (276, 319), (327, 461), (237, 461)],
+                color=(0, 0, 0),
+                fill=colors[2],
+            )
+        for x, y, line in lines:
+            page.insert_text((x, y), line, fontsize=15)
+
+    pdf = scanned_pdf(tmp_path / "flattened.pdf", (612, 792, draw))
+    with pymupdf.open(pdf) as source:
+        page = source[0]
+        assert len(page.get_images()) == 1
+        if art == "separate":
+            illustration = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 270, 220), False)
+            illustration.clear_with(100)
+            page.insert_image(figure, pixmap=illustration)
+        for x, y, line in lines:
+            for word in line.split():
+                page.insert_text((x, y), word, fontsize=15, render_mode=3)
+                x += pymupdf.get_text_length(word + " ", fontsize=15)
+        mode = OcrMode(ocr)
+        extracted = extract_page(page, LayoutConfig(), ocr=mode)
+        source.saveIncr()
+
+    output = tmp_path / "flattened.docx"
+    convert(pdf, str(output), ocr=ocr)
+    assert "Printed text remains editable after conversion." in _text(output)
+    assert "Text by the figure" in _text(output)
+    count = len(Document(output).inline_shapes)
+    if art in {"color", "grayscale"}:
+        assert count == len(extracted.pictures) == 1
+        picture = extracted.pictures[0]
+        box = pymupdf.Rect(picture.x0, picture.y0, picture.x1, picture.y1)
+        assert box.contains(figure)
+        assert box.get_area() < 1.3 * figure.get_area()
+    elif art == "separate":
+        assert count == len(extracted.pictures) == 1
+    else:
+        assert count == len(extracted.pictures) == 0

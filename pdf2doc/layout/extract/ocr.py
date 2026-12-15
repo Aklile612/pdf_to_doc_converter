@@ -27,6 +27,7 @@ import pymupdf
 from pdf2doc.errors import ConversionError
 from pdf2doc.layout.config import LayoutConfig
 from pdf2doc.layout.extract.hocr import Box, OcrLine, OcrWord, parse_hocr
+from pdf2doc.layout.extract.scan_pictures import scan_pictures
 from pdf2doc.layout.fonts import FLAG_MONO, clean_text, resolve_font
 from pdf2doc.layout.model import DESCENT, Picture, Span
 
@@ -168,7 +169,10 @@ def embedded_ocr(
     spans = _spans(lines, [_box(picture) for picture in kept], 1.0, config)
     if not spans:
         return None
-    return RecognizedPage(page.rect.width, page.rect.height, spans, kept)
+    blocked = [pymupdf.Rect(word.box) for line in lines for word in line.words]
+    blocked.extend(pymupdf.Rect(_box(picture)) for picture in kept)
+    crops = scan_pictures(page, scan_box, blocked, config)
+    return RecognizedPage(page.rect.width, page.rect.height, spans, kept + crops)
 
 
 def _embedded_lines(fragments: list[OcrLine], config: LayoutConfig) -> list[OcrLine]:
