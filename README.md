@@ -125,6 +125,10 @@ lines may wrap a little differently.
 
 ### Scanned PDFs (OCR)
 
+For an already searchable scan, the default mode reuses its embedded text
+when it can instead of drawing the scanned page behind the same text.
+Use `--ocr force` to recognize the page again.
+
 Pages that are only images (scans, photos) have no text to extract. With the
 `ocr` extra and Tesseract installed (see [Install](#install)), pdf2doc reads
 them with OCR and rebuilds the recognized words as editable, positioned text:

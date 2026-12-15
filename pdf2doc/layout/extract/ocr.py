@@ -20,13 +20,13 @@ import math
 import statistics
 from dataclasses import dataclass
 from enum import Enum
-from itertools import pairwise
+from itertools import groupby, pairwise
 
 import pymupdf
 
 from pdf2doc.errors import ConversionError
 from pdf2doc.layout.config import LayoutConfig
-from pdf2doc.layout.extract.hocr import Box, OcrLine, parse_hocr
+from pdf2doc.layout.extract.hocr import Box, OcrLine, OcrWord, parse_hocr
 from pdf2doc.layout.fonts import FLAG_MONO, clean_text, resolve_font
 from pdf2doc.layout.model import DESCENT, Picture, Span
 
@@ -101,6 +101,62 @@ def should_ocr(
     if text_chars > config.ocr_text_char_threshold:
         return False
     return any(_coverage(p, page) >= config.ocr_image_coverage for p in pictures)
+
+
+def embedded_ocr(
+    page: pymupdf.Page, pictures: list[Picture], config: LayoutConfig
+) -> RecognizedPage | None:
+    """Reuse a searchable scan's unpainted text, without running Tesseract."""
+    page_area = pymupdf.Rect(0, 0, page.cropbox.width, page.cropbox.height)
+    candidates = [
+        picture
+        for picture in pictures
+        if _coverage(picture, page_area) >= config.ocr_image_coverage
+    ]
+    if not candidates:
+        return None
+
+    scan = max(candidates, key=lambda picture: _coverage(picture, page_area))
+    scan_box = pymupdf.Rect(*_box(scan))
+    lines: list[OcrLine] = []
+    for trace in page.get_texttrace():
+        chars = [(chr(codepoint), origin, bbox) for codepoint, _, origin, bbox in trace["chars"]]
+        if not any(char.strip() for char, _, _ in chars):
+            continue
+        # A page with painted text may just have a photograph or a background.
+        if trace["type"] != 3 and trace["opacity"] != 0:
+            return None
+        if (
+            trace["dir"][0] <= 0
+            or abs(trace["dir"][1]) > config.ocr_embedded_direction_tolerance
+            or not scan_box.contains(pymupdf.Rect(trace["bbox"]))
+        ):
+            return None
+
+        words = []
+        for is_space, group in groupby(chars, key=lambda char: char[0].isspace()):
+            if is_space:
+                continue
+            members = list(group)
+            text = "".join(char for char, _, _ in members)
+            box = (
+                min(bbox[0] for _, _, bbox in members),
+                min(bbox[1] for _, _, bbox in members),
+                max(bbox[2] for _, _, bbox in members),
+                max(bbox[3] for _, _, bbox in members),
+            )
+            words.append(OcrWord(text, box, 100.0))
+        bounds = trace["bbox"]
+        baseline = next(origin[1] for char, origin, _ in chars if char.strip())
+        lines.append(OcrLine(bounds, baseline, bounds[3] - bounds[1], words))
+
+    if not lines:
+        return None
+    kept = [picture for picture in pictures if picture is not scan]
+    spans = _spans(lines, [_box(picture) for picture in kept], 1.0, config)
+    if not spans:
+        return None
+    return RecognizedPage(page.rect.width, page.rect.height, spans, kept)
 
 
 def recognize_page(

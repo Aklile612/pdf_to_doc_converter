@@ -122,6 +122,8 @@ class LayoutConfig:
     ocr_text_char_threshold: int = 8
     """In auto mode, a page with more extractable characters than this is not a scan."""
     ocr_image_coverage: float = 0.5
+    # Maximum vertical component for horizontal embedded OCR text.
+    ocr_embedded_direction_tolerance: float = 0.001
     """In auto mode, a scan is marked when one image covers at least this fraction of
     the page; such page-sized images are replaced by the recognized text."""
     ocr_orientation_confidence: float = 14.0

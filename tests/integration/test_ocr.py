@@ -199,3 +199,59 @@ def test_a_sideways_scan_becomes_an_upright_page(tmp_path):
     section = Document(str(output)).sections[0]
     assert section.page_width < section.page_height
     assert "sequencer records every track" in _text(str(output))
+
+
+def searchable_scan(path, *, hidden: bool = True) -> str:
+    """Build a scan, a separate figure, and the scan's OCR text layer."""
+    pdf = image_only_pdf(path, ["Visible scanned words"])
+    with pymupdf.open(pdf) as doc:
+        page = doc[0]
+        page.insert_text(
+            (96, 120),
+            "Visible scanned words",
+            fontname="cour",
+            fontsize=20,
+            render_mode=3 if hidden else 0,
+        )
+        figure = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 64, 64), False)
+        figure.clear_with(150)
+        page.insert_image(pymupdf.Rect(100, 250, 164, 314), pixmap=figure)
+        doc.saveIncr()
+    return pdf
+
+
+@pytest.mark.parametrize("ocr", ["auto", "off"])
+def test_searchable_scan_reuses_text_without_duplicate_image(tmp_path, monkeypatch, ocr):
+    monkeypatch.setitem(__import__("sys").modules, "pytesseract", None)
+    pdf = searchable_scan(tmp_path / "searchable.pdf")
+    output = tmp_path / "searchable.docx"
+
+    convert(pdf, str(output), ocr=ocr)
+
+    result = Document(output)
+    assert _text(output).count("Visible scanned words") == 1
+    assert len(result.inline_shapes) == 1
+    assert result.inline_shapes[0].width.pt == pytest.approx(64)
+    assert result.styles["Normal"].font.name != "Courier New"
+
+
+def test_searchable_scan_force_ocr_replaces_embedded_words(tmp_path, fake_tesseract):
+    fake_tesseract(["Fresh", "recognition"])
+    pdf = searchable_scan(tmp_path / "searchable.pdf")
+    output = tmp_path / "searchable.docx"
+
+    convert(pdf, str(output), ocr="force")
+
+    assert "Fresh recognition" in _text(output)
+    assert "Visible scanned words" not in _text(output)
+    assert len(Document(output).inline_shapes) == 1
+
+
+def test_visible_text_does_not_make_a_large_picture_a_searchable_scan(tmp_path):
+    pdf = searchable_scan(tmp_path / "not-a-hidden-layer.pdf", hidden=False)
+    output = tmp_path / "not-a-hidden-layer.docx"
+
+    convert(pdf, str(output))
+
+    assert "Visible scanned words" in _text(output)
+    assert len(Document(output).inline_shapes) == 2
