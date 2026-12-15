@@ -46,12 +46,11 @@ def extract_page(
         rules = [r for r in rules if not any(contains_rule(t, r, config) for t in tables)]
 
     width, height = page.rect.width, page.rect.height
-    recognized = embedded_ocr(page, pictures, config) if ocr is not OcrMode.FORCE else None
-    if recognized is None and should_ocr(
-        ocr, _text_chars(spans, tables), pictures, page.rect, config
-    ):
+    if should_ocr(ocr, _text_chars(spans, tables), pictures, page.rect, config):
         ensure_available()
         recognized = recognize_page(page, pictures, config)
+    else:
+        recognized = embedded_ocr(page, pictures, config)
     if recognized is not None:
         width, height = recognized.width, recognized.height
         spans, pictures = recognized.spans, recognized.pictures
