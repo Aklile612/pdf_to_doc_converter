@@ -172,7 +172,8 @@ def embedded_ocr(
     blocked = [pymupdf.Rect(word.box) for line in lines for word in line.words]
     blocked.extend(pymupdf.Rect(_box(picture)) for picture in kept)
     crops = scan_pictures(page, scan_box, blocked, config)
-    return RecognizedPage(page.rect.width, page.rect.height, spans, kept + crops)
+    remaining = pictures if crops is None else kept + crops
+    return RecognizedPage(page.rect.width, page.rect.height, spans, remaining)
 
 
 def _embedded_lines(fragments: list[OcrLine], config: LayoutConfig) -> list[OcrLine]:
