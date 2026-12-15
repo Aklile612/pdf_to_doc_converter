@@ -125,10 +125,6 @@ lines may wrap a little differently.
 
 ### Scanned PDFs (OCR)
 
-For an already searchable scan, the default mode reuses its embedded text
-when it can instead of drawing the scanned page behind the same text.
-Use `--ocr force` to recognize the page again.
-
 Pages that are only images (scans, photos) have no text to extract. With the
 `ocr` extra and Tesseract installed (see [Install](#install)), pdf2doc reads
 them with OCR and rebuilds the recognized words as editable, positioned text:
@@ -142,6 +138,13 @@ pdf2doc scan.pdf --ocr off   # never OCR
 `auto` (the default) leaves normal text PDFs untouched, so Tesseract is needed
 only when a page is actually scanned. Recognition accuracy depends on the scan
 quality and the language; see `--ocr` and the `ocr` option in `convert()`.
+
+Both `auto` and `off` can reuse the hidden text in a searchable scan without
+Tesseract. Words from that layer are grouped by line, and page-sized scan
+images are removed so the same text is not drawn twice. If the layer covers
+very little of the page, the original image is kept instead. Illustrations
+baked into a dense searchable scan are not cropped out separately; use
+`--ocr force` to rerun recognition and detect picture regions.
 
 The recognized text keeps the scan's layout:
 

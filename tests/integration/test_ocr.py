@@ -255,3 +255,72 @@ def test_visible_text_does_not_make_a_large_picture_a_searchable_scan(tmp_path):
 
     assert "Visible scanned words" in _text(output)
     assert len(Document(output).inline_shapes) == 2
+
+
+@pytest.mark.parametrize("ocr", ["auto", "off"])
+def test_searchable_scan_with_multiple_raster_layers(tmp_path, monkeypatch, ocr):
+    monkeypatch.setitem(__import__("sys").modules, "pytesseract", None)
+    pdf = searchable_scan(tmp_path / "layers.pdf")
+    with pymupdf.open(pdf) as source:
+        page = source[0]
+        layer = pymupdf.Pixmap(pymupdf.csRGB, page.rect.irect, False)
+        layer.clear_with(235)
+        page.insert_image(page.rect, pixmap=layer, overlay=False)
+        source.saveIncr()
+    output = tmp_path / "layers.docx"
+
+    convert(pdf, str(output), ocr=ocr)
+
+    result = Document(output)
+    assert _text(output).count("Visible scanned words") == 1
+    assert len(result.inline_shapes) == 1
+    assert result.inline_shapes[0].width.pt == pytest.approx(64)
+
+
+@pytest.mark.parametrize("ocr", ["auto", "off"])
+def test_sparse_hidden_text_does_not_replace_illustration(tmp_path, monkeypatch, ocr):
+    monkeypatch.setitem(__import__("sys").modules, "pytesseract", None)
+
+    def draw(page):
+        page.draw_circle((306, 396), 166, color=(0, 0, 1), width=8)
+
+    pdf = scanned_pdf(tmp_path / "illustration.pdf", (612, 792, draw))
+    with pymupdf.open(pdf) as source:
+        source[0].insert_text((80, 120), "Map", fontsize=14, render_mode=3)
+        source.saveIncr()
+    output = tmp_path / "illustration.docx"
+
+    convert(pdf, str(output), ocr=ocr)
+
+    assert len(Document(output).inline_shapes) == 1
+    assert not _text(output).strip()
+
+
+def test_hidden_word_traces_share_line_size(tmp_path):
+    from pdf2doc.layout.config import LayoutConfig
+    from pdf2doc.layout.extract import OcrMode, extract_page
+
+    pdf = image_only_pdf(tmp_path / "words.pdf", ["A searchable scan"])
+    with pymupdf.open(pdf) as source:
+        page = source[0]
+        for y in (120, 160):
+            x = 96
+            for i, word in enumerate(("Varied", "sized", "words", "share", "one", "line")):
+                # Tesseract's PDF writer emits a separate trace per positioned word.
+                size = 13 + i * 2
+                page.insert_text((x, y + (i % 2)), word, fontsize=size, render_mode=3)
+                x += pymupdf.get_text_length(word, fontsize=size) + 6
+        assert len(page.get_texttrace()) == 12
+
+        extracted = extract_page(page, LayoutConfig(), ocr=OcrMode.OFF)
+
+    assert not extracted.pictures
+    rows = {}
+    for span in extracted.spans:
+        rows.setdefault(span.baseline, []).append(span)
+    assert len(rows) == 2
+    assert all(len({span.size for span in row}) == 1 for row in rows.values())
+    assert all(
+        "".join(span.text for span in row) == "Varied sized words share one line"
+        for row in rows.values()
+    )

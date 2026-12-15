@@ -118,7 +118,7 @@ def embedded_ocr(
 
     scan = max(candidates, key=lambda picture: _coverage(picture, page_area))
     scan_box = pymupdf.Rect(*_box(scan))
-    lines: list[OcrLine] = []
+    fragments: list[OcrLine] = []
     for trace in page.get_texttrace():
         chars = [(chr(codepoint), origin, bbox) for codepoint, _, origin, bbox in trace["chars"]]
         if not any(char.strip() for char, _, _ in chars):
@@ -148,15 +148,73 @@ def embedded_ocr(
             words.append(OcrWord(text, box, 100.0))
         bounds = trace["bbox"]
         baseline = next(origin[1] for char, origin, _ in chars if char.strip())
-        lines.append(OcrLine(bounds, baseline, bounds[3] - bounds[1], words))
+        fragments.append(OcrLine(bounds, baseline, bounds[3] - bounds[1], words))
 
-    if not lines:
+    if not fragments:
         return None
-    kept = [picture for picture in pictures if picture is not scan]
+    # A few hidden words do not establish that the raster is mostly text.
+    # Keep the image rather than dropping possible illustrations or overlaying
+    # its baked-in text with the same words again.
+    word_area = sum(
+        pymupdf.Rect(word.box).get_area() for fragment in fragments for word in fragment.words
+    )
+    if word_area < config.ocr_embedded_min_text_coverage * scan_box.get_area():
+        return RecognizedPage(page.rect.width, page.rect.height, [], pictures)
+
+    kept = [
+        picture for picture in pictures if _coverage(picture, page_area) < config.ocr_image_coverage
+    ]
+    lines = _embedded_lines(fragments, config)
     spans = _spans(lines, [_box(picture) for picture in kept], 1.0, config)
     if not spans:
         return None
     return RecognizedPage(page.rect.width, page.rect.height, spans, kept)
+
+
+def _embedded_lines(fragments: list[OcrLine], config: LayoutConfig) -> list[OcrLine]:
+    """Join neighboring fragments before choosing a font size for each line.
+
+    Tesseract writes individual words as separate spans. Find rows by baseline,
+    then split wide horizontal gaps so unrelated labels aren't fitted together.
+    """
+    rows: list[list[OcrLine]] = []
+    for fragment in sorted(fragments, key=lambda item: item.baseline):
+        anchor = rows[-1][0] if rows else None
+        if anchor is None or (
+            fragment.baseline - anchor.baseline
+            > config.ocr_embedded_baseline_tolerance * min(anchor.height, fragment.height)
+        ):
+            rows.append([])
+        rows[-1].append(fragment)
+
+    lines = []
+    for row in rows:
+        runs: list[list[OcrLine]] = []
+        for fragment in sorted(row, key=lambda item: item.box[0]):
+            previous = runs[-1][-1] if runs else None
+            if previous is None or (
+                fragment.box[0] - previous.box[2]
+                > config.ocr_embedded_word_gap * min(previous.height, fragment.height)
+            ):
+                runs.append([])
+            runs[-1].append(fragment)
+        for run in runs:
+            box = (
+                min(item.box[0] for item in run),
+                min(item.box[1] for item in run),
+                max(item.box[2] for item in run),
+                max(item.box[3] for item in run),
+            )
+            words = sorted((word for item in run for word in item.words), key=lambda w: w.box[0])
+            lines.append(
+                OcrLine(
+                    box,
+                    statistics.median(item.baseline for item in run),
+                    statistics.median(item.height for item in run),
+                    words,
+                )
+            )
+    return lines
 
 
 def recognize_page(

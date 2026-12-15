@@ -122,10 +122,16 @@ class LayoutConfig:
     ocr_text_char_threshold: int = 8
     """In auto mode, a page with more extractable characters than this is not a scan."""
     ocr_image_coverage: float = 0.5
-    # Maximum vertical component for horizontal embedded OCR text.
-    ocr_embedded_direction_tolerance: float = 0.001
     """In auto mode, a scan is marked when one image covers at least this fraction of
     the page; such page-sized images are replaced by the recognized text."""
+    ocr_embedded_direction_tolerance: float = 0.001
+    """Largest vertical component of embedded OCR text we treat as horizontal."""
+    ocr_embedded_baseline_tolerance: float = 0.3
+    """Maximum baseline difference for fragments on a line, relative to text height."""
+    ocr_embedded_word_gap: float = 2.0
+    """Maximum horizontal gap between fragments on a line, in text heights."""
+    ocr_embedded_min_text_coverage: float = 0.005
+    """Minimum word-box coverage of the scan before we replace it with embedded text."""
     ocr_orientation_confidence: float = 14.0
     """Tesseract's confidence in a page's orientation needed before a page whose
     text runs sideways or upside down is turned upright; below it the page is

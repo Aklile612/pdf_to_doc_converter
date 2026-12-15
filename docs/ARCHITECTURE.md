@@ -79,7 +79,7 @@ PDF page ──extract──► PageContent ──analyze──► PageLayout �
 | `layout/extract/drawings.py` | Horizontal rules, underlines, and the strokes that outline tables. |
 | `layout/extract/tables.py` | Bordered tables: grid, merged cells, and the text in each cell. |
 | `layout/extract/images.py` | Raster images. |
-| `layout/extract/ocr.py` | Reuses an embedded OCR text layer when it covers a dominant scan; otherwise optional Tesseract OCR converts the scan into positioned text spans. |
+| `layout/extract/ocr.py` | Optional Tesseract OCR turns a scanned page upright and reads it as positioned text spans at shared sizes, with spacing that matches the scan's widths. It can also reuse an embedded OCR text layer, grouping it by line and retaining the raster when that text is sparse. |
 | `layout/extract/hocr.py` | Parses Tesseract's hOCR output into lines, words, and picture regions. |
 | `layout/extract/metadata.py` | Title, author, and dates from the PDF's metadata. |
 | `layout/analyze/rows.py` | Spans → visual lines (rows) → horizontally separated segments; bullets. |
