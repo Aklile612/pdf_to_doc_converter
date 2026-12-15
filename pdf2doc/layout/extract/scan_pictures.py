@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections import Counter
 from collections.abc import Iterator
 
 import pymupdf
@@ -11,6 +12,8 @@ from pdf2doc.layout.config import LayoutConfig
 from pdf2doc.layout.model import Picture
 
 Cell = tuple[int, int]
+EdgeTiles = dict[Cell, tuple[int, int]]
+"""Edge pixels across and down the page, for each tile that has enough of them."""
 
 
 def scan_pictures(
@@ -18,18 +21,21 @@ def scan_pictures(
     raster: pymupdf.Rect,
     blocked: list[pymupdf.Rect],
     config: LayoutConfig,
-) -> list[Picture]:
+) -> list[Picture] | None:
     """Crop high-contrast, self-contained areas away from known OCR words.
 
     A flattened raster does not label its photos or drawings. Use edges in
-    both directions, outside the recorded text boxes, as evidence of a picture.
-    Leave uncertain regions alone: broad paper gradients, simple rules, areas
-    touching the scan margin and crops that overlap editable text are excluded.
+    both directions, outside the recorded text boxes, as evidence of a picture;
+    broad paper gradients and simple rules are not.
+
+    Returns None when dropping the scan could lose a picture: one touches the
+    scan margin or overlaps editable text, so it has no clean crop, or the page
+    cannot be analyzed. Boxes and table borders around text are not pictures.
     """
     if page.rotation:
         # Text trace and displayed pixels use different coordinates on a
-        # rotated page. Leave those pages on the previous extraction path.
-        return []
+        # rotated page.
+        return None
     raster = raster & page.rect
     if raster.is_empty:
         return []
@@ -38,8 +44,8 @@ def scan_pictures(
         config.ocr_embedded_picture_max_side / max(raster.width, raster.height),
     )
     tile = round(config.ocr_embedded_picture_tile * scale)
-    if scale <= 0 or tile < 3:
-        return []
+    if tile < 3:
+        return None
     matrix = pymupdf.Matrix(scale, scale)
     pix = page.get_pixmap(matrix=matrix, clip=raster, colorspace=pymupdf.csGRAY)
     width, height = pix.width, pix.height
@@ -58,8 +64,10 @@ def scan_pictures(
     edge_min = tile**2 * config.ocr_embedded_picture_edge_share
     active = _edges(pix.samples, mask, width, columns, rows, tile, edge_min, config)
     min_tiles = config.ocr_embedded_picture_min_tiles
-    boxes = []
-    for cells, horizontal, vertical in _components(active):
+    paper = Counter(pix.samples).most_common(1)[0][0]
+    boxes, outlines = [], []
+    for cells in _components(active):
+        horizontal, vertical = map(sum, zip(*cells.values(), strict=True))
         if min(horizontal, vertical) < edge_min * min_tiles:
             continue
         xs, ys = zip(*cells, strict=True)
@@ -67,24 +75,37 @@ def scan_pictures(
         span_x, span_y = right - left + 1, bottom - top + 1
         if min(span_x, span_y) < min_tiles:
             continue
-        if left == 1 or top == 1 or right == columns - 2 or bottom == rows - 2:
-            continue
-        if len(cells) < span_x * span_y * config.ocr_embedded_picture_component_share:
-            continue
+        pixels = (left * tile, top * tile, (right + 1) * tile, (bottom + 1) * tile)
         box = pymupdf.Rect(
-            (left * tile + pix.x) / scale,
-            (top * tile + pix.y) / scale,
-            ((right + 1) * tile + pix.x) / scale,
-            ((bottom + 1) * tile + pix.y) / scale,
+            (pixels[0] + pix.x) / scale,
+            (pixels[1] + pix.y) / scale,
+            (pixels[2] + pix.x) / scale,
+            (pixels[3] + pix.y) / scale,
         )
-        if not any(box.intersects(bound) for bound in blocked):
+        sparse = len(cells) < span_x * span_y * config.ocr_embedded_picture_component_share
+        at_margin = left == 1 or top == 1 or right == columns - 2 or bottom == rows - 2
+        clean = not at_margin and not any(box.intersects(bound) for bound in blocked)
+        if clean and not sparse:
             boxes.append(box)
+            continue
+        mixed = sum(min(counts) >= edge_min for counts in cells.values()) / len(cells)
+        ink = _ink_share(pix.samples, mask, width, pixels, paper, config)
+        if (
+            mixed < config.ocr_embedded_ruled_mixed_share
+            and ink < config.ocr_embedded_ruled_ink_share
+        ):
+            continue  # A box or table border around text.
+        if not sparse:
+            return None
+        outlines.append(box)  # A scanner shadow, or the outline of a large figure.
 
     crops = []
     for box in sorted(boxes, key=lambda bound: -bound.get_area()):
         if any(box.intersects(prior) for prior in crops):
             continue  # An enclosing outline and its interior are one picture.
         crops.append(box)
+    if any(box.intersects(outline) for box in crops for outline in outlines):
+        return None  # The crop may be only part of the figure.
     return [
         Picture(
             box.x0,
@@ -104,6 +125,26 @@ def _crop_png(page: pymupdf.Page, box: pymupdf.Rect, config: LayoutConfig) -> by
     return page.get_pixmap(clip=box, dpi=dpi).tobytes("png")
 
 
+def _ink_share(
+    samples: bytes,
+    mask: bytearray,
+    width: int,
+    box: tuple[int, int, int, int],
+    paper: int,
+    config: LayoutConfig,
+) -> float:
+    """The share of box, outside the text, that differs from the paper's shade."""
+    contrast = config.ocr_embedded_picture_contrast
+    x0, y0, x1, y1 = box
+    shown = [
+        samples[i]
+        for y in range(y0, y1)
+        for i in range(y * width + x0, y * width + x1)
+        if not mask[i]
+    ]
+    return sum(abs(shade - paper) >= contrast for shade in shown) / max(1, len(shown))
+
+
 def _edges(
     samples: bytes,
     mask: bytearray,
@@ -113,7 +154,7 @@ def _edges(
     tile: int,
     edge_min: float,
     config: LayoutConfig,
-) -> dict[Cell, tuple[int, int]]:
+) -> EdgeTiles:
     active = {}
     threshold = config.ocr_embedded_picture_contrast
     for row in range(1, rows - 1):
@@ -133,17 +174,16 @@ def _edges(
     return active
 
 
-def _components(active: dict[Cell, tuple[int, int]]) -> Iterator[tuple[list[Cell], int, int]]:
-    """Yield 8-connected edge components, counting horizontal and vertical edges."""
+def _components(active: EdgeTiles) -> Iterator[EdgeTiles]:
+    """Yield 8-connected groups of edge tiles."""
     while active:
-        seed, (horizontal, vertical) = active.popitem()
-        cells = [seed]
-        for x, y in cells:
+        seed, counts = active.popitem()
+        cells = {seed: counts}
+        pending = [seed]
+        for x, y in pending:
             for ny in range(y - 1, y + 2):
                 for nx in range(x - 1, x + 2):
-                    counts = active.pop((nx, ny), None)
-                    if counts is not None:
-                        cells.append((nx, ny))
-                        horizontal += counts[0]
-                        vertical += counts[1]
-        yield cells, horizontal, vertical
+                    if (nx, ny) in active:
+                        cells[nx, ny] = active.pop((nx, ny))
+                        pending.append((nx, ny))
+        yield cells
