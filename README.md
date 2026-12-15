@@ -142,10 +142,11 @@ quality and the language; see `--ocr` and the `ocr` option in `convert()`.
 Both `auto` and `off` can reuse the hidden text in a searchable scan without
 Tesseract. Words from that layer are grouped by line, and page-sized scan
 images are removed so the same text is not drawn twice. If the layer covers
-very little of the page, the original image is kept instead. Isolated,
-high-contrast illustrations can be cropped from dense scans without
-Tesseract. For other illustrations, use
-`--ocr force` to rerun recognition and detect picture regions.
+very little of the page, the original image is kept instead; with only a few
+hidden characters, `auto` runs OCR as on any other scan. Isolated,
+high-contrast illustrations are cropped from the scan. When one touches text or
+the page edge, the whole scan is kept beside the text so the picture is not
+lost; use `--ocr force` to rerun recognition and detect picture regions instead.
 
 The recognized text keeps the scan's layout:
 
