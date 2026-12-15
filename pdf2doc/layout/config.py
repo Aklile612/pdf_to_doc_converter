@@ -148,6 +148,12 @@ class LayoutConfig:
     """Minimum extent in tiles for a possible picture in both directions."""
     ocr_embedded_picture_component_share: float = 0.13
     """Minimum share of connected edge tiles inside the proposed crop."""
+    ocr_embedded_ruled_mixed_share: float = 0.3
+    """Boxes and tables have edges in both directions in less than this share of their
+    edge tiles, since straight lines meet only at corners; pictures have more."""
+    ocr_embedded_ruled_ink_share: float = 0.3
+    """Boxes and tables also cover less than this share of their area with ink,
+    unlike bar charts and flat-colored figures."""
     ocr_orientation_confidence: float = 14.0
     """Tesseract's confidence in a page's orientation needed before a page whose
     text runs sideways or upside down is turned upright; below it the page is
