@@ -8,6 +8,7 @@ switches to pdf2doc by changing only the import:
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable
 from types import TracebackType
 
@@ -47,10 +48,17 @@ class Converter:
         start: int = 0,
         end: int | None = None,
         pages: Iterable[int] | None = None,
+        *,
+        multi_processing: bool = False,
+        cpu_count: int = 0,
     ) -> ConversionResult:
         """Write the PDF as .docx to docx_filename (a path or a binary
         stream). Choose pages with start/end (0-based, end exclusive) or with
-        a list of page indexes in pages, which takes precedence."""
+        a list of page indexes in pages, which takes precedence.
+
+        multi_processing and cpu_count mirror pdf2docx: with multi_processing
+        the pages are converted in cpu_count worker processes, or every
+        available core when cpu_count is 0."""
         if pages is not None:
             start, end = None, None
         return convert(
@@ -61,6 +69,7 @@ class Converter:
             pages=pages,
             password=self._password,
             engine=self._engine,
+            workers=_workers(multi_processing, cpu_count),
             config=self._config,
         )
 
@@ -77,6 +86,13 @@ class Converter:
         traceback: TracebackType | None,
     ) -> None:
         self.close()
+
+
+def _workers(multi_processing: bool, cpu_count: int) -> int:
+    """Translate pdf2docx's multi_processing and cpu_count into a worker count."""
+    if not multi_processing:
+        return 1
+    return cpu_count if cpu_count > 0 else (os.cpu_count() or 1)
 
 
 def parse(

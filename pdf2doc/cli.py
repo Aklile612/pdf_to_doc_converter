@@ -17,6 +17,16 @@ from pdf2doc.validation import (
 )
 
 
+def _worker_count(value: str) -> int:
+    try:
+        count = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid int value: {value!r}") from None
+    if count < 1:
+        raise argparse.ArgumentTypeError("must be 1 or greater")
+    return count
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the command-line argument parser."""
     parser = argparse.ArgumentParser(
@@ -59,6 +69,14 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Overwrite the output file if it already exists.",
     )
+    parser.add_argument(
+        "--workers",
+        type=_worker_count,
+        default=1,
+        metavar="N",
+        help="Convert pages in N worker processes (default: 1). More workers "
+        "speed up long documents; the output is identical.",
+    )
     engines = "; ".join(f"'{name}' {get_engine(name).description}" for name in engine_names())
     parser.add_argument(
         "--engine",
@@ -95,6 +113,7 @@ def main(argv: list[str] | None = None) -> int:
             password=args.password,
             engine=args.engine,
             ocr=args.ocr,
+            workers=args.workers,
         )
     except (ValidationError, ConversionError) as exc:
         print(f"pdf2doc: {exc}", file=sys.stderr)
