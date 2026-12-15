@@ -19,6 +19,13 @@ include breaking changes.
   in a scan keep their image, and sideways or upside-down pages are turned
   upright.
 
+### Fixed
+- Reuse the hidden text layer of searchable scans without duplicating full-page
+  raster layers. Group hidden words by line, and keep the original image when
+  there is too little text to safely replace it. Crop isolated, high-contrast
+  illustrations without rerunning OCR, and keep the scan when an illustration
+  has no clean crop.
+
 ### Changed
 - Pages of different sizes become separate Word sections, each with its own
   page size and margins.

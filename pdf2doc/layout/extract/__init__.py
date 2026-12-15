@@ -8,7 +8,13 @@ from pdf2doc.layout.config import LayoutConfig
 from pdf2doc.layout.extract.drawings import apply_underlines, find_edges, find_rules
 from pdf2doc.layout.extract.images import extract_picture
 from pdf2doc.layout.extract.metadata import read_info
-from pdf2doc.layout.extract.ocr import OcrMode, ensure_available, recognize_page, should_ocr
+from pdf2doc.layout.extract.ocr import (
+    OcrMode,
+    embedded_ocr,
+    ensure_available,
+    recognize_page,
+    should_ocr,
+)
 from pdf2doc.layout.extract.tables import contains_rule, contains_span, find_tables
 from pdf2doc.layout.extract.text import link_markers, read_text, uri_links
 from pdf2doc.layout.model import PageContent, Span, TableBox
@@ -43,10 +49,12 @@ def extract_page(
     if should_ocr(ocr, _text_chars(spans, tables), pictures, page.rect, config):
         ensure_available()
         recognized = recognize_page(page, pictures, config)
-        if recognized is not None:
-            width, height = recognized.width, recognized.height
-            spans, pictures = recognized.spans, recognized.pictures
-            rules, tables = [], []
+    else:
+        recognized = embedded_ocr(page, pictures, config)
+    if recognized is not None:
+        width, height = recognized.width, recognized.height
+        spans, pictures = recognized.spans, recognized.pictures
+        rules, tables = [], []
 
     return PageContent(
         width=width,
