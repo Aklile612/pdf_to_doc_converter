@@ -1,36 +1,36 @@
 properties title='' author=''
 section 612x792 margins L72 R72 T86.2 B72
-body font Arial 14
+body font Arial 11
 
 P line=16.8
-  'Results' bold
+  'Results' bold size=14
 P line=17.1
 TABLE 3x3 widths=['148', '160', '160']
   cell 0,0
     P indent=0.6 before=6.1 line=13.2
-      'Metric' bold size=11
+      'Metric' bold
   cell 0,1
     P indent=0.6 before=6.1 line=13.2
-      'Before' bold size=11
+      'Before' bold
   cell 0,2
     P indent=0.6 before=6.1 line=13.2
-      'After' bold size=11
+      'After' bold
   cell 1,0
     P indent=0.6 before=6.1 line=13.2
-      'Pages' size=11
+      'Pages'
   cell 1,1
     P indent=0.6 before=6.1 line=13.2
-      '12' size=11
+      '12'
   cell 1,2
     P indent=0.6 before=6.1 line=13.2
-      '12' size=11
+      '12'
   cell 2,0
     P indent=0.6 before=6.1 line=13.2
-      'Tables' size=11
+      'Tables'
   cell 2,1
     P indent=0.6 before=6.1 line=13.2
-      '5' size=11
+      '5'
   cell 2,2
     P indent=0.6 before=6.1 line=13.2
-      '3' size=11
+      '3'
 P

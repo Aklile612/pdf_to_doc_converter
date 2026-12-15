@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from typing import BinaryIO
 
 import pymupdf
@@ -18,7 +18,7 @@ from pdf2doc.layout.analyze import (
 from pdf2doc.layout.analyze.pagination import DEFAULT_MARGIN
 from pdf2doc.layout.config import DEFAULT_CONFIG, LayoutConfig
 from pdf2doc.layout.extract import OcrMode, extract_page, read_info
-from pdf2doc.layout.model import BodyFont, DocumentSetup, Margins, PageContent, Section
+from pdf2doc.layout.model import BodyFont, DocumentSetup, Margins, PageContent, Section, Span
 from pdf2doc.layout.render import render
 
 _DEFAULT_BODY = BodyFont(family="Calibri", size=11.0)
@@ -74,11 +74,19 @@ def _layout_section(contents: list[PageContent], config: LayoutConfig) -> Sectio
     return Section(pages=pages, margins=Margins(left, right_gap, top, bottom))
 
 
+def _all_spans(content: PageContent) -> Iterator[Span]:
+    """Every span on the page, including the text inside table cells."""
+    yield from content.spans
+    for table in content.tables:
+        for cell in table.cells:
+            yield from cell.spans
+
+
 def _body_font(contents: list[PageContent]) -> BodyFont:
     """The font family and size that cover the most text."""
     weights: Counter[tuple[str, float]] = Counter()
     for content in contents:
-        for span in content.spans:
+        for span in _all_spans(content):
             if not span.font.is_symbol:
                 weights[(span.font.family, round(span.size * 2) / 2)] += len(span.text)
     if not weights:
@@ -90,7 +98,7 @@ def _body_font(contents: list[PageContent]) -> BodyFont:
 def _font_classes(contents: list[PageContent]) -> dict[str, str]:
     classes: dict[str, str] = {}
     for content in contents:
-        for span in content.spans:
+        for span in _all_spans(content):
             if not span.font.is_symbol:
                 classes.setdefault(span.font.family, span.font.font_class)
     return classes
