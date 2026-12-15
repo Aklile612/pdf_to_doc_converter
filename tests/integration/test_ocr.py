@@ -277,10 +277,7 @@ def test_searchable_scan_with_multiple_raster_layers(tmp_path, monkeypatch, ocr)
     assert result.inline_shapes[0].width.pt == pytest.approx(64)
 
 
-@pytest.mark.parametrize("ocr", ["auto", "off"])
-def test_sparse_hidden_text_does_not_replace_illustration(tmp_path, monkeypatch, ocr):
-    monkeypatch.setitem(__import__("sys").modules, "pytesseract", None)
-
+def test_sparse_hidden_text_does_not_replace_illustration(tmp_path):
     def draw(page):
         page.draw_circle((306, 396), 166, color=(0, 0, 1), width=8)
 
@@ -290,10 +287,24 @@ def test_sparse_hidden_text_does_not_replace_illustration(tmp_path, monkeypatch,
         source.saveIncr()
     output = tmp_path / "illustration.docx"
 
-    convert(pdf, str(output), ocr=ocr)
+    convert(pdf, str(output), ocr="off")
 
     assert len(Document(output).inline_shapes) == 1
     assert not _text(output).strip()
+
+
+def test_a_stray_hidden_word_does_not_stop_auto_ocr(tmp_path, fake_tesseract):
+    fake_tesseract(["Recognized", "scanned", "text"])
+    pdf = image_only_pdf(tmp_path / "stray.pdf", ["ignored, recognition is mocked"])
+    with pymupdf.open(pdf) as source:
+        source[0].insert_text((280, 780), "Scan", fontsize=8, render_mode=3)
+        source.saveIncr()
+    output = tmp_path / "stray.docx"
+
+    convert(pdf, str(output), ocr="auto")
+
+    assert "Recognized scanned text" in _text(output)
+    assert len(Document(output).inline_shapes) == 0
 
 
 def test_hidden_word_traces_share_line_size(tmp_path):
@@ -406,3 +417,77 @@ def test_searchable_scan_crops_only_isolated_raster_art(tmp_path, monkeypatch, a
         assert count == len(extracted.pictures) == 1
     else:
         assert count == len(extracted.pictures) == 0
+
+
+FIGURE = pymupdf.Rect(150, 290, 450, 520)
+
+
+def _draw_photo(page: pymupdf.Page, box: pymupdf.Rect = FIGURE) -> None:
+    page.draw_rect(box, fill=(0.3, 0.5, 0.7))
+    for radius in range(10, 90, 10):
+        page.draw_circle((300, 405), radius, color=(radius / 90, 0.2, 0.1), width=4)
+
+
+def _draw_photo_at_the_edge(page: pymupdf.Page) -> None:
+    _draw_photo(page, pymupdf.Rect(0, 290, 450, 520))
+
+
+def _draw_hatching(page: pymupdf.Page) -> None:
+    for x in range(150, 430, 8):
+        for y in range(290, 480, 40):
+            page.draw_line((x, y), (x + 20, y + 40))
+
+
+def _draw_bars(page: pymupdf.Page) -> None:
+    page.draw_line((150, 520), (450, 520))
+    for x, height in ((170, 90), (240, 150), (310, 210), (380, 120)):
+        page.draw_rect(pymupdf.Rect(x, 520 - height, x + 40, 520), fill=(0.2, 0.4, 0.7))
+
+
+def _draw_box(page: pymupdf.Page) -> None:
+    page.draw_rect(FIGURE)
+
+
+def _draw_table(page: pymupdf.Page) -> None:
+    for y in range(290, 521, 23):
+        page.draw_line((150, y), (450, y))
+    for x in (150, 250, 350, 450):
+        page.draw_line((x, 290), (x, 520))
+
+
+@pytest.mark.parametrize(
+    ("draw", "label", "keeps_scan"),
+    [
+        (_draw_photo, (160, 310), True),
+        (_draw_photo_at_the_edge, None, True),
+        (_draw_hatching, (280, 400), True),
+        (_draw_bars, (312, 306), True),
+        (_draw_box, (170, 320), False),
+        (_draw_table, (156, 307), False),
+    ],
+    ids=["labelled-photo", "photo-at-edge", "line-art", "bar-chart", "boxed-text", "table"],
+)
+def test_searchable_scan_is_kept_only_for_a_picture_without_a_clean_crop(
+    tmp_path, draw, label, keeps_scan
+):
+    texts = [(72, y, "Printed text remains editable") for y in (*range(70, 250, 20), 620, 640)]
+    if label:
+        texts.append((*label, "Label"))
+
+    def scan(page):
+        draw(page)
+        for x, y, text in texts:
+            page.insert_text((x, y), text, fontsize=13)
+
+    pdf = scanned_pdf(tmp_path / "figure.pdf", (612, 792, scan))
+    with pymupdf.open(pdf) as source:
+        for x, y, text in texts:
+            source[0].insert_text((x, y), text, fontsize=13, render_mode=3)
+        source.saveIncr()
+    output = tmp_path / "figure.docx"
+
+    convert(pdf, str(output), ocr="off")
+
+    widths = [shape.width.pt for shape in Document(output).inline_shapes]
+    assert widths == ([pytest.approx(612, abs=1)] if keeps_scan else [])
+    assert _text(output).count("Printed text remains editable") == 11
