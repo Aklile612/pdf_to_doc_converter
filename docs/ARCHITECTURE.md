@@ -34,8 +34,8 @@ engines/ registry ──► the selected Engine
 - **`engines/`** maps engine names to implementations of the `Engine`
   protocol in `engines/base.py`. An engine receives one `ConversionJob`
   holding the open document, the page indexes, the output, the original
-  source and password, and the `LayoutConfig`. The CLI's `--engine` choices
-  come from this registry.
+  source and password, the `LayoutConfig`, and the worker-process count. The
+  CLI's `--engine` choices come from this registry.
 - **`layout/`** is the default engine: pdf2doc's own layout reconstruction.
   Most contributions land here.
 
@@ -58,7 +58,8 @@ PDF page ──extract──► PageContent ──analyze──► PageLayout �
 
 `layout/pipeline.py` is the only module that knows all three steps. It runs:
 
-1. **extract** each page to a `PageContent`;
+1. **extract** each page to a `PageContent`, in this process or, when
+   `workers > 1`, across that many worker processes (`layout/parallel.py`);
 2. group consecutive pages of the same size into a `Section`, and find each
    section's margins from where content sits on its pages;
 3. **analyze** each page into a `PageLayout` of blocks and assign vertical
@@ -73,6 +74,7 @@ PDF page ──extract──► PageContent ──analyze──► PageLayout �
 | --- | --- |
 | `layout/model.py` | Every data type passed between steps, plus measurements of how Word lays out text (`DESCENT`, `CELL_PADDING`, ...). |
 | `layout/config.py` | `LayoutConfig`: every tuning threshold, documented. |
+| `layout/parallel.py` | Extracts pages, optionally in worker processes that each reopen the PDF, for long documents. |
 | `layout/fonts.py` | PDF font name → Word font family, bold/italic, icon and symbol fonts. |
 | `layout/geometry.py` | Small shared geometry helpers. |
 | `layout/extract/text.py` | Text spans, split at link boundaries; markers for icon-only links. |
@@ -152,7 +154,10 @@ named constants in `model.py`.
 
 - Converting the same PDF twice gives byte-identical output.
   `render/document.py` saves every zip entry with a fixed timestamp, and
-  document properties come from the PDF rather than the clock.
+  document properties come from the PDF rather than the clock. Converting with
+  several workers gives the same bytes as a single process: workers only
+  extract pages, which is deterministic, and the pages are rejoined in order
+  before analysis and rendering.
 - `uv.lock` pins every dependency. CI, the Docker image, and `uv sync` all
   install from it, and CI fails if it is out of date.
 - PyMuPDF 2.x needs Python 3.11 or newer, so on Python 3.10 the lock installs
