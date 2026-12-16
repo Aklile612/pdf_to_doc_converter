@@ -11,6 +11,25 @@ from pdf2doc.layout.model import Rule, Span, TableBox, TableCell
 
 Box = tuple[float, float, float, float]
 
+# PyMuPDF 2.x detects tables with a layout model that runs on many cores by
+# default (use_layout=True), which is slow and leaves no cores for extracting
+# pages in parallel. We only need its line-based grid detection, so we turn the
+# model off. The argument does not exist before PyMuPDF 2.x, where the line
+# strategy is already the default, so we detect support once and fall back.
+_use_layout_off: dict[str, bool] | None = None
+
+
+def _find_tables(page: pymupdf.Page):
+    global _use_layout_off
+    if _use_layout_off is None:
+        try:
+            tables = page.find_tables(use_layout=False)
+            _use_layout_off = {"use_layout": False}
+            return tables
+        except TypeError:
+            _use_layout_off = {}
+    return page.find_tables(**_use_layout_off)
+
 
 def find_tables(
     page: pymupdf.Page,
@@ -20,7 +39,7 @@ def find_tables(
 ) -> list[TableBox]:
     """Bordered tables on the page, with the spans that fall in each cell."""
     tables = []
-    for found in page.find_tables().tables:
+    for found in _find_tables(page).tables:
         boxes = [
             cell
             for row in found.rows
