@@ -11,4 +11,13 @@ class LayoutEngine:
     description = "rebuilds the page layout as editable Word paragraphs (default)"
 
     def convert(self, job: ConversionJob) -> int:
-        return build_docx(job.document, job.pages, job.output, job.config, job.ocr)
+        return build_docx(
+            job.document,
+            job.pages,
+            job.output,
+            job.config,
+            job.ocr,
+            workers=job.workers,
+            source=job.source,
+            password=job.password,
+        )

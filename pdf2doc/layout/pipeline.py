@@ -17,8 +17,9 @@ from pdf2doc.layout.analyze import (
 )
 from pdf2doc.layout.analyze.pagination import DEFAULT_MARGIN
 from pdf2doc.layout.config import DEFAULT_CONFIG, LayoutConfig
-from pdf2doc.layout.extract import OcrMode, extract_page, read_info
+from pdf2doc.layout.extract import OcrMode, read_info
 from pdf2doc.layout.model import BodyFont, DocumentSetup, Margins, PageContent, Section, Span
+from pdf2doc.layout.parallel import extract_contents
 from pdf2doc.layout.render import render
 
 _DEFAULT_BODY = BodyFont(family="Calibri", size=11.0)
@@ -30,10 +31,17 @@ def build_docx(
     output: str | BinaryIO,
     config: LayoutConfig = DEFAULT_CONFIG,
     ocr: OcrMode = OcrMode.AUTO,
+    workers: int = 1,
+    source: str | bytes | None = None,
+    password: str | None = None,
 ) -> int:
     """Convert the given pages of document to output (a path or a writable
-    binary stream); return the page count. ocr controls OCR (see OcrMode)."""
-    contents = [extract_page(document[index], config, ocr) for index in page_indexes]
+    binary stream); return the page count. ocr controls OCR (see OcrMode).
+
+    With workers > 1 and source (the PDF's path or bytes) given, the pages are
+    extracted in that many worker processes, which speeds up long documents;
+    the output is identical to a single-process run."""
+    contents = extract_contents(document, page_indexes, config, ocr, workers, source, password)
     sections = [_layout_section(run, config) for run in _same_size_runs(contents)]
     setup = DocumentSetup(
         body=_body_font(contents),

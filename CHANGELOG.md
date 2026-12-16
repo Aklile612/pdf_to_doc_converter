@@ -8,6 +8,11 @@ include breaking changes.
 ## [Unreleased]
 
 ### Added
+- Convert pages in parallel worker processes for long documents, with
+  identical output. Set it with the `workers` argument to `convert()`, the
+  `--workers` flag, or pdf2docx's `multi_processing` and `cpu_count` on
+  `Converter.convert`. The layout engine uses it; the pdf2docx engine ignores
+  it.
 - OCR for scanned and image-only PDFs, via Tesseract (the `ocr` extra:
   `pip install "pdf2doc-layout[ocr]"`). Recognized words are rebuilt as
   positioned, editable text, so the page's layout is kept. Choose it with the

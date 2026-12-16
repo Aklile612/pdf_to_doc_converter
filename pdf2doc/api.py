@@ -52,6 +52,7 @@ def convert(
     password: str | None = None,
     engine: str = DEFAULT_ENGINE,
     ocr: str = "auto",
+    workers: int = 1,
     config: LayoutConfig = DEFAULT_CONFIG,
 ) -> ConversionResult:
     """Convert a PDF to a Word (.docx) document.
@@ -72,6 +73,12 @@ def convert(
     extra and the Tesseract engine installed, and only the layout engine
     uses it.
 
+    workers is how many worker processes to convert pages in, used by the
+    layout engine only. The default of 1 keeps everything in this process; a
+    larger value speeds up long documents and gives identical output. In a
+    script, call convert with workers above 1 from inside an
+    `if __name__ == "__main__":` block, as Python's multiprocessing requires.
+
     Raises ConversionError if the PDF cannot be opened or converted, the
     password is missing or wrong, the pages are out of range, the engine is
     unknown or unavailable, or OCR is needed but not installed. Raises
@@ -79,6 +86,8 @@ def convert(
     """
     selected = get_engine(engine)
     ocr_mode = _ocr_mode(ocr)
+    if workers < 1:
+        raise ValueError(f"workers must be 1 or greater, not {workers}.")
     if pages is not None and (start is not None or end is not None):
         raise ValueError("Pass either pages or start/end, not both.")
     pdf = _load(source)
@@ -96,6 +105,7 @@ def convert(
             password=password,
             config=config,
             ocr=ocr_mode,
+            workers=workers,
         )
         pages_converted = selected.convert(job)
     except ConversionError:

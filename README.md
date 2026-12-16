@@ -61,7 +61,18 @@ pdf2doc.convert("report.pdf", "part.docx", start=0, end=5)  # pages 0-4
 pdf2doc.convert("report.pdf", "some.docx", pages=[0, 2, 7])  # chosen pages
 pdf2doc.convert("secret.pdf", "secret.docx", password="...")
 pdf2doc.convert("scan.pdf", "scan.docx", ocr="force")  # OCR (needs Tesseract)
+pdf2doc.convert("long.pdf", "long.docx", workers=4)  # convert pages in parallel
 ```
+
+`workers` sets how many worker processes convert pages at once. The default of
+1 is single-process; a larger value speeds up long documents and produces the
+same output. Each worker is a separate process that reopens the PDF, so it
+needs its own memory; a short document is slower with several workers than with
+one, because starting the processes costs more than it saves (a 12-page file
+takes about 1.4 s with one worker and 2.0 s with four). Because the workers are
+separate processes, call `convert` with `workers` above 1 from inside an
+`if __name__ == "__main__":` block in a script, as Python's multiprocessing
+requires.
 
 The input can be a path, the PDF's bytes, or a binary stream, and the output
 can be a path or a binary stream, for example in a web service:
@@ -104,9 +115,10 @@ cv.convert("report.docx", pages=[0, 2])
 cv.close()
 ```
 
-pdf2docx's extra keyword options (such as `multi_processing`) are not
-supported, and passing them raises `TypeError`. `convert` returns a
-`ConversionResult` with `output_path` and `pages_converted`.
+`Converter.convert` accepts pdf2docx's `multi_processing` and `cpu_count`
+keywords, converting the pages in `cpu_count` worker processes (every core
+when `cpu_count` is 0). `convert` returns a `ConversionResult` with
+`output_path` and `pages_converted`.
 
 ## Command line
 
@@ -117,6 +129,7 @@ pdf2doc input.pdf --start 0 --end 5     # convert only pages 0-4
 pdf2doc input.pdf --password SECRET     # open an encrypted PDF
 pdf2doc input.pdf --force               # overwrite an existing output file
 pdf2doc input.pdf --ocr force           # OCR every page (needs Tesseract)
+pdf2doc input.pdf --workers 4           # convert pages in 4 processes
 pdf2doc input.pdf --engine pdf2docx     # use the pdf2docx engine (see below)
 ```
 

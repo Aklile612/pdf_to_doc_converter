@@ -31,6 +31,9 @@ class Pdf2DocxEngine:
             converter = Converter(stream=job.source, password=job.password)
         try:
             with _quiet_logging():
+                # pdf2docx's own multi_processing only works for a continuous
+                # start/end range, not the page list we always pass, so this
+                # engine ignores job.workers and converts in one process.
                 converter.convert(job.output, pages=list(job.pages))
             return sum(1 for page in converter.pages if page.finalized)
         finally:
