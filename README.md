@@ -152,6 +152,15 @@ pdf2doc scan.pdf --ocr off   # never OCR
 only when a page is actually scanned. Recognition accuracy depends on the scan
 quality and the language; see `--ocr` and the `ocr` option in `convert()`.
 
+Both `auto` and `off` can reuse the hidden text in a searchable scan without
+Tesseract. Words from that layer are grouped by line, and page-sized scan
+images are removed so the same text is not drawn twice. If the layer covers
+very little of the page, the original image is kept instead; with only a few
+hidden characters, `auto` runs OCR as on any other scan. Isolated,
+high-contrast illustrations are cropped from the scan. When one touches text or
+the page edge, the whole scan is kept beside the text so the picture is not
+lost; use `--ocr force` to rerun recognition and detect picture regions instead.
+
 The recognized text keeps the scan's layout:
 
 - Each line sits on its scanned baseline, and is spaced to the scan's width

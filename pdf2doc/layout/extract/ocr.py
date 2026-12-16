@@ -20,13 +20,14 @@ import math
 import statistics
 from dataclasses import dataclass
 from enum import Enum
-from itertools import pairwise
+from itertools import groupby, pairwise
 
 import pymupdf
 
 from pdf2doc.errors import ConversionError
 from pdf2doc.layout.config import LayoutConfig
-from pdf2doc.layout.extract.hocr import Box, OcrLine, parse_hocr
+from pdf2doc.layout.extract.hocr import Box, OcrLine, OcrWord, parse_hocr
+from pdf2doc.layout.extract.scan_pictures import scan_pictures
 from pdf2doc.layout.fonts import FLAG_MONO, clean_text, resolve_font
 from pdf2doc.layout.model import DESCENT, Picture, Span
 
@@ -101,6 +102,124 @@ def should_ocr(
     if text_chars > config.ocr_text_char_threshold:
         return False
     return any(_coverage(p, page) >= config.ocr_image_coverage for p in pictures)
+
+
+def embedded_ocr(
+    page: pymupdf.Page, pictures: list[Picture], config: LayoutConfig
+) -> RecognizedPage | None:
+    """Reuse a searchable scan's unpainted text, without running Tesseract."""
+    page_area = pymupdf.Rect(0, 0, page.cropbox.width, page.cropbox.height)
+    candidates = [
+        picture
+        for picture in pictures
+        if _coverage(picture, page_area) >= config.ocr_image_coverage
+    ]
+    if not candidates:
+        return None
+
+    scan = max(candidates, key=lambda picture: _coverage(picture, page_area))
+    scan_box = pymupdf.Rect(*_box(scan))
+    fragments: list[OcrLine] = []
+    for trace in page.get_texttrace():
+        chars = [(chr(codepoint), origin, bbox) for codepoint, _, origin, bbox in trace["chars"]]
+        if not any(char.strip() for char, _, _ in chars):
+            continue
+        # A page with painted text may just have a photograph or a background.
+        if trace["type"] != 3 and trace["opacity"] != 0:
+            return None
+        if (
+            trace["dir"][0] <= 0
+            or abs(trace["dir"][1]) > config.ocr_embedded_direction_tolerance
+            or not scan_box.contains(pymupdf.Rect(trace["bbox"]))
+        ):
+            return None
+
+        words = []
+        for is_space, group in groupby(chars, key=lambda char: char[0].isspace()):
+            if is_space:
+                continue
+            members = list(group)
+            text = "".join(char for char, _, _ in members)
+            box = (
+                min(bbox[0] for _, _, bbox in members),
+                min(bbox[1] for _, _, bbox in members),
+                max(bbox[2] for _, _, bbox in members),
+                max(bbox[3] for _, _, bbox in members),
+            )
+            words.append(OcrWord(text, box, 100.0))
+        bounds = trace["bbox"]
+        baseline = next(origin[1] for char, origin, _ in chars if char.strip())
+        fragments.append(OcrLine(bounds, baseline, bounds[3] - bounds[1], words))
+
+    if not fragments:
+        return None
+    # A few hidden words do not establish that the raster is mostly text.
+    # Keep the image rather than dropping possible illustrations or overlaying
+    # its baked-in text with the same words again.
+    word_area = sum(
+        pymupdf.Rect(word.box).get_area() for fragment in fragments for word in fragment.words
+    )
+    if word_area < config.ocr_embedded_min_text_coverage * scan_box.get_area():
+        return RecognizedPage(page.rect.width, page.rect.height, [], pictures)
+
+    kept = [
+        picture for picture in pictures if _coverage(picture, page_area) < config.ocr_image_coverage
+    ]
+    lines = _embedded_lines(fragments, config)
+    spans = _spans(lines, [_box(picture) for picture in kept], 1.0, config)
+    if not spans:
+        return None
+    blocked = [pymupdf.Rect(word.box) for line in lines for word in line.words]
+    blocked.extend(pymupdf.Rect(_box(picture)) for picture in kept)
+    crops = scan_pictures(page, scan_box, blocked, config)
+    remaining = pictures if crops is None else kept + crops
+    return RecognizedPage(page.rect.width, page.rect.height, spans, remaining)
+
+
+def _embedded_lines(fragments: list[OcrLine], config: LayoutConfig) -> list[OcrLine]:
+    """Join neighboring fragments before choosing a font size for each line.
+
+    Tesseract writes individual words as separate spans. Find rows by baseline,
+    then split wide horizontal gaps so unrelated labels aren't fitted together.
+    """
+    rows: list[list[OcrLine]] = []
+    for fragment in sorted(fragments, key=lambda item: item.baseline):
+        anchor = rows[-1][0] if rows else None
+        if anchor is None or (
+            fragment.baseline - anchor.baseline
+            > config.ocr_embedded_baseline_tolerance * min(anchor.height, fragment.height)
+        ):
+            rows.append([])
+        rows[-1].append(fragment)
+
+    lines = []
+    for row in rows:
+        runs: list[list[OcrLine]] = []
+        for fragment in sorted(row, key=lambda item: item.box[0]):
+            previous = runs[-1][-1] if runs else None
+            if previous is None or (
+                fragment.box[0] - previous.box[2]
+                > config.ocr_embedded_word_gap * min(previous.height, fragment.height)
+            ):
+                runs.append([])
+            runs[-1].append(fragment)
+        for run in runs:
+            box = (
+                min(item.box[0] for item in run),
+                min(item.box[1] for item in run),
+                max(item.box[2] for item in run),
+                max(item.box[3] for item in run),
+            )
+            words = sorted((word for item in run for word in item.words), key=lambda w: w.box[0])
+            lines.append(
+                OcrLine(
+                    box,
+                    statistics.median(item.baseline for item in run),
+                    statistics.median(item.height for item in run),
+                    words,
+                )
+            )
+    return lines
 
 
 def recognize_page(

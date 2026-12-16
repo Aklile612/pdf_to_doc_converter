@@ -199,3 +199,295 @@ def test_a_sideways_scan_becomes_an_upright_page(tmp_path):
     section = Document(str(output)).sections[0]
     assert section.page_width < section.page_height
     assert "sequencer records every track" in _text(str(output))
+
+
+def searchable_scan(path, *, hidden: bool = True) -> str:
+    """Build a scan, a separate figure, and the scan's OCR text layer."""
+    pdf = image_only_pdf(path, ["Visible scanned words"])
+    with pymupdf.open(pdf) as doc:
+        page = doc[0]
+        page.insert_text(
+            (96, 120),
+            "Visible scanned words",
+            fontname="cour",
+            fontsize=20,
+            render_mode=3 if hidden else 0,
+        )
+        figure = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 64, 64), False)
+        figure.clear_with(150)
+        page.insert_image(pymupdf.Rect(100, 250, 164, 314), pixmap=figure)
+        doc.saveIncr()
+    return pdf
+
+
+@pytest.mark.parametrize("ocr", ["auto", "off"])
+def test_searchable_scan_reuses_text_without_duplicate_image(tmp_path, monkeypatch, ocr):
+    monkeypatch.setitem(__import__("sys").modules, "pytesseract", None)
+    pdf = searchable_scan(tmp_path / "searchable.pdf")
+    output = tmp_path / "searchable.docx"
+
+    convert(pdf, str(output), ocr=ocr)
+
+    result = Document(output)
+    assert _text(output).count("Visible scanned words") == 1
+    assert len(result.inline_shapes) == 1
+    assert result.inline_shapes[0].width.pt == pytest.approx(64)
+    assert result.styles["Normal"].font.name != "Courier New"
+
+
+def test_searchable_scan_force_ocr_replaces_embedded_words(tmp_path, fake_tesseract):
+    fake_tesseract(["Fresh", "recognition"])
+    pdf = searchable_scan(tmp_path / "searchable.pdf")
+    output = tmp_path / "searchable.docx"
+
+    convert(pdf, str(output), ocr="force")
+
+    assert "Fresh recognition" in _text(output)
+    assert "Visible scanned words" not in _text(output)
+    assert len(Document(output).inline_shapes) == 1
+
+
+def test_visible_text_does_not_make_a_large_picture_a_searchable_scan(tmp_path):
+    pdf = searchable_scan(tmp_path / "not-a-hidden-layer.pdf", hidden=False)
+    output = tmp_path / "not-a-hidden-layer.docx"
+
+    convert(pdf, str(output))
+
+    assert "Visible scanned words" in _text(output)
+    assert len(Document(output).inline_shapes) == 2
+
+
+@pytest.mark.parametrize("ocr", ["auto", "off"])
+def test_searchable_scan_with_multiple_raster_layers(tmp_path, monkeypatch, ocr):
+    monkeypatch.setitem(__import__("sys").modules, "pytesseract", None)
+    pdf = searchable_scan(tmp_path / "layers.pdf")
+    with pymupdf.open(pdf) as source:
+        page = source[0]
+        layer = pymupdf.Pixmap(pymupdf.csRGB, page.rect.irect, False)
+        layer.clear_with(235)
+        page.insert_image(page.rect, pixmap=layer, overlay=False)
+        source.saveIncr()
+    output = tmp_path / "layers.docx"
+
+    convert(pdf, str(output), ocr=ocr)
+
+    result = Document(output)
+    assert _text(output).count("Visible scanned words") == 1
+    assert len(result.inline_shapes) == 1
+    assert result.inline_shapes[0].width.pt == pytest.approx(64)
+
+
+def test_sparse_hidden_text_does_not_replace_illustration(tmp_path):
+    def draw(page):
+        page.draw_circle((306, 396), 166, color=(0, 0, 1), width=8)
+
+    pdf = scanned_pdf(tmp_path / "illustration.pdf", (612, 792, draw))
+    with pymupdf.open(pdf) as source:
+        source[0].insert_text((80, 120), "Map", fontsize=14, render_mode=3)
+        source.saveIncr()
+    output = tmp_path / "illustration.docx"
+
+    convert(pdf, str(output), ocr="off")
+
+    assert len(Document(output).inline_shapes) == 1
+    assert not _text(output).strip()
+
+
+def test_a_stray_hidden_word_does_not_stop_auto_ocr(tmp_path, fake_tesseract):
+    fake_tesseract(["Recognized", "scanned", "text"])
+    pdf = image_only_pdf(tmp_path / "stray.pdf", ["ignored, recognition is mocked"])
+    with pymupdf.open(pdf) as source:
+        source[0].insert_text((280, 780), "Scan", fontsize=8, render_mode=3)
+        source.saveIncr()
+    output = tmp_path / "stray.docx"
+
+    convert(pdf, str(output), ocr="auto")
+
+    assert "Recognized scanned text" in _text(output)
+    assert len(Document(output).inline_shapes) == 0
+
+
+def test_hidden_word_traces_share_line_size(tmp_path):
+    from pdf2doc.layout.config import LayoutConfig
+    from pdf2doc.layout.extract import OcrMode, extract_page
+
+    pdf = image_only_pdf(tmp_path / "words.pdf", ["A searchable scan"])
+    with pymupdf.open(pdf) as source:
+        page = source[0]
+        for y in (120, 160):
+            x = 96
+            for i, word in enumerate(("Varied", "sized", "words", "share", "one", "line")):
+                # Tesseract's PDF writer emits a separate trace per positioned word.
+                size = 13 + i * 2
+                page.insert_text((x, y + (i % 2)), word, fontsize=size, render_mode=3)
+                x += pymupdf.get_text_length(word, fontsize=size) + 6
+        assert len(page.get_texttrace()) == 12
+
+        extracted = extract_page(page, LayoutConfig(), ocr=OcrMode.OFF)
+
+    assert not extracted.pictures
+    rows = {}
+    for span in extracted.spans:
+        rows.setdefault(span.baseline, []).append(span)
+    assert len(rows) == 2
+    assert all(len({span.size for span in row}) == 1 for row in rows.values())
+    assert all(
+        "".join(span.text for span in row) == "Varied sized words share one line"
+        for row in rows.values()
+    )
+
+
+@pytest.mark.parametrize(
+    ("art", "ocr"),
+    [
+        ("color", "off"),
+        ("grayscale", "auto"),
+        ("gradient", "auto"),
+        ("shadow", "off"),
+        ("rule", "off"),
+        ("separate", "off"),
+    ],
+)
+def test_searchable_scan_crops_only_isolated_raster_art(tmp_path, monkeypatch, art, ocr):
+    from pdf2doc.layout.config import LayoutConfig
+    from pdf2doc.layout.extract import OcrMode, extract_page
+
+    monkeypatch.setitem(__import__("sys").modules, "pytesseract", None)
+    lines = tuple(
+        (75, y, "Printed text remains editable after conversion.")
+        for y in (*range(68, 230, 22), *range(553, 730, 22))
+    ) + tuple((392, y, "Text by the figure") for y in range(320, 465, 23))
+    figure = pymupdf.Rect(90, 275, 363, 498)
+
+    def draw(page):
+        if art == "gradient":
+            for x in range(612):
+                shade = 0.66 + 0.33 * x / 611
+                page.draw_rect(pymupdf.Rect(x, 0, x + 1, 792), color=None, fill=(shade,) * 3)
+        elif art == "shadow":
+            page.draw_polyline(
+                [(0, 0), (410, 0), (100, 792), (0, 792), (0, 0)],
+                color=None,
+                fill=(0.66,) * 3,
+            )
+        elif art == "rule":
+            page.draw_line((70, 376), (370, 376), color=(0, 0, 0))
+        elif art != "separate":
+            colors = [(0.1, 0.4, 0.65), (0.9, 0.8, 0.2), (0.4, 0.15, 0.1)]
+            if art == "grayscale":
+                colors = [(value,) * 3 for value in (0.2, 0.5, 0.8)]
+            page.draw_rect(figure, fill=colors[0], width=2)
+            page.draw_circle((181, 361), 56, color=None, fill=colors[1])
+            page.draw_polyline(
+                [(237, 461), (276, 319), (327, 461), (237, 461)],
+                color=(0, 0, 0),
+                fill=colors[2],
+            )
+        for x, y, line in lines:
+            page.insert_text((x, y), line, fontsize=15)
+
+    pdf = scanned_pdf(tmp_path / "flattened.pdf", (612, 792, draw))
+    with pymupdf.open(pdf) as source:
+        page = source[0]
+        assert len(page.get_images()) == 1
+        if art == "separate":
+            illustration = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 270, 220), False)
+            illustration.clear_with(100)
+            page.insert_image(figure, pixmap=illustration)
+        for x, y, line in lines:
+            for word in line.split():
+                page.insert_text((x, y), word, fontsize=15, render_mode=3)
+                x += pymupdf.get_text_length(word + " ", fontsize=15)
+        mode = OcrMode(ocr)
+        extracted = extract_page(page, LayoutConfig(), ocr=mode)
+        source.saveIncr()
+
+    output = tmp_path / "flattened.docx"
+    convert(pdf, str(output), ocr=ocr)
+    assert "Printed text remains editable after conversion." in _text(output)
+    assert "Text by the figure" in _text(output)
+    count = len(Document(output).inline_shapes)
+    if art in {"color", "grayscale"}:
+        assert count == len(extracted.pictures) == 1
+        picture = extracted.pictures[0]
+        box = pymupdf.Rect(picture.x0, picture.y0, picture.x1, picture.y1)
+        assert box.contains(figure)
+        assert box.get_area() < 1.3 * figure.get_area()
+    elif art == "separate":
+        assert count == len(extracted.pictures) == 1
+    else:
+        assert count == len(extracted.pictures) == 0
+
+
+FIGURE = pymupdf.Rect(150, 290, 450, 520)
+
+
+def _draw_photo(page: pymupdf.Page, box: pymupdf.Rect = FIGURE) -> None:
+    page.draw_rect(box, fill=(0.3, 0.5, 0.7))
+    for radius in range(10, 90, 10):
+        page.draw_circle((300, 405), radius, color=(radius / 90, 0.2, 0.1), width=4)
+
+
+def _draw_photo_at_the_edge(page: pymupdf.Page) -> None:
+    _draw_photo(page, pymupdf.Rect(0, 290, 450, 520))
+
+
+def _draw_hatching(page: pymupdf.Page) -> None:
+    for x in range(150, 430, 8):
+        for y in range(290, 480, 40):
+            page.draw_line((x, y), (x + 20, y + 40))
+
+
+def _draw_bars(page: pymupdf.Page) -> None:
+    page.draw_line((150, 520), (450, 520))
+    for x, height in ((170, 90), (240, 150), (310, 210), (380, 120)):
+        page.draw_rect(pymupdf.Rect(x, 520 - height, x + 40, 520), fill=(0.2, 0.4, 0.7))
+
+
+def _draw_box(page: pymupdf.Page) -> None:
+    page.draw_rect(FIGURE)
+
+
+def _draw_table(page: pymupdf.Page) -> None:
+    for y in range(290, 521, 23):
+        page.draw_line((150, y), (450, y))
+    for x in (150, 250, 350, 450):
+        page.draw_line((x, 290), (x, 520))
+
+
+@pytest.mark.parametrize(
+    ("draw", "label", "keeps_scan"),
+    [
+        (_draw_photo, (160, 310), True),
+        (_draw_photo_at_the_edge, None, True),
+        (_draw_hatching, (280, 400), True),
+        (_draw_bars, (312, 306), True),
+        (_draw_box, (170, 320), False),
+        (_draw_table, (156, 307), False),
+    ],
+    ids=["labelled-photo", "photo-at-edge", "line-art", "bar-chart", "boxed-text", "table"],
+)
+def test_searchable_scan_is_kept_only_for_a_picture_without_a_clean_crop(
+    tmp_path, draw, label, keeps_scan
+):
+    texts = [(72, y, "Printed text remains editable") for y in (*range(70, 250, 20), 620, 640)]
+    if label:
+        texts.append((*label, "Label"))
+
+    def scan(page):
+        draw(page)
+        for x, y, text in texts:
+            page.insert_text((x, y), text, fontsize=13)
+
+    pdf = scanned_pdf(tmp_path / "figure.pdf", (612, 792, scan))
+    with pymupdf.open(pdf) as source:
+        for x, y, text in texts:
+            source[0].insert_text((x, y), text, fontsize=13, render_mode=3)
+        source.saveIncr()
+    output = tmp_path / "figure.docx"
+
+    convert(pdf, str(output), ocr="off")
+
+    widths = [shape.width.pt for shape in Document(output).inline_shapes]
+    assert widths == ([pytest.approx(612, abs=1)] if keeps_scan else [])
+    assert _text(output).count("Printed text remains editable") == 11
