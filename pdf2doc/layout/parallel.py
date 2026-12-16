@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import multiprocessing
 from collections.abc import Sequence
+from concurrent.futures import ProcessPoolExecutor
 
 import pymupdf
 
@@ -58,7 +59,9 @@ def _extract_in_processes(
     tasks: list[_Task] = [(source, password, chunk, config, ocr) for chunk in chunks]
     context = multiprocessing.get_context("spawn")
     contents: list[PageContent] = []
-    with context.Pool(processes=len(tasks)) as pool:
+    # ProcessPoolExecutor, unlike a bare Pool, raises instead of blocking
+    # forever when a worker dies or when a script has no __main__ guard.
+    with ProcessPoolExecutor(max_workers=len(tasks), mp_context=context) as pool:
         for chunk_contents in pool.map(_extract_chunk, tasks):
             contents.extend(chunk_contents)
     return contents
