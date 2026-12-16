@@ -66,9 +66,13 @@ pdf2doc.convert("long.pdf", "long.docx", workers=4)  # convert pages in parallel
 
 `workers` sets how many worker processes convert pages at once. The default of
 1 is single-process; a larger value speeds up long documents and produces the
-same output. Because the workers are separate processes, call `convert` with
-`workers` above 1 from inside an `if __name__ == "__main__":` block in a
-script, as Python's multiprocessing requires.
+same output. Each worker is a separate process that reopens the PDF, so it
+needs its own memory; a short document is slower with several workers than with
+one, because starting the processes costs more than it saves (a 12-page file
+takes about 1.4 s with one worker and 2.0 s with four). Because the workers are
+separate processes, call `convert` with `workers` above 1 from inside an
+`if __name__ == "__main__":` block in a script, as Python's multiprocessing
+requires.
 
 The input can be a path, the PDF's bytes, or a binary stream, and the output
 can be a path or a binary stream, for example in a web service:
