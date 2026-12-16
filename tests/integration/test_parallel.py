@@ -56,6 +56,16 @@ def test_converter_multi_processing_matches_single_process(long_pdf, tmp_path):
     assert single.read_bytes() == parallel.read_bytes()
 
 
+def test_pdf2docx_engine_ignores_workers(multi_page_pdf, tmp_path):
+    pytest.importorskip("pdf2docx")
+    output = tmp_path / "out.docx"
+
+    result = convert(multi_page_pdf, str(output), engine="pdf2docx", workers=2)
+
+    assert result.pages_converted >= 1
+    assert output.exists()
+
+
 def test_workers_below_one_is_rejected(valid_pdf, tmp_path):
     with pytest.raises(ValueError, match="workers must be 1 or greater"):
         convert(valid_pdf, str(tmp_path / "out.docx"), workers=0)

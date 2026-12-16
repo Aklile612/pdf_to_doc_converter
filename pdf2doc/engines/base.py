@@ -29,7 +29,8 @@ class ConversionJob:
     ocr: OcrMode = OcrMode.AUTO
     """OCR mode for scanned or image-only pages; engines without OCR ignore it."""
     workers: int = 1
-    """How many worker processes to convert pages in; 1 keeps it single-process."""
+    """How many worker processes to convert pages in; 1 keeps it single-process.
+    Only the layout engine uses it; the pdf2docx engine ignores it."""
 
 
 class Engine(Protocol):

@@ -89,10 +89,12 @@ class Converter:
 
 
 def _workers(multi_processing: bool, cpu_count: int) -> int:
-    """Translate pdf2docx's multi_processing and cpu_count into a worker count."""
+    """Translate pdf2docx's multi_processing and cpu_count into a worker count,
+    capped at the number of available cores as pdf2docx does."""
     if not multi_processing:
         return 1
-    return cpu_count if cpu_count > 0 else (os.cpu_count() or 1)
+    available = os.cpu_count() or 1
+    return min(cpu_count, available) if cpu_count > 0 else available
 
 
 def parse(

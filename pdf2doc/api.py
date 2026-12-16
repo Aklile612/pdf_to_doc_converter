@@ -73,11 +73,11 @@ def convert(
     extra and the Tesseract engine installed, and only the layout engine
     uses it.
 
-    workers is how many worker processes to convert pages in. The default of
-    1 keeps everything in this process; a larger value speeds up long
-    documents and gives identical output. In a script, call convert with
-    workers above 1 from inside an `if __name__ == "__main__":` block, as
-    Python's multiprocessing requires.
+    workers is how many worker processes to convert pages in, used by the
+    layout engine only. The default of 1 keeps everything in this process; a
+    larger value speeds up long documents and gives identical output. In a
+    script, call convert with workers above 1 from inside an
+    `if __name__ == "__main__":` block, as Python's multiprocessing requires.
 
     Raises ConversionError if the PDF cannot be opened or converted, the
     password is missing or wrong, the pages are out of range, the engine is

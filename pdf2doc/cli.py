@@ -75,7 +75,8 @@ def build_parser() -> argparse.ArgumentParser:
         default=1,
         metavar="N",
         help="Convert pages in N worker processes (default: 1). More workers "
-        "speed up long documents; the output is identical.",
+        "speed up long documents; the output is identical. Used by the layout "
+        "engine only; the pdf2docx engine ignores it.",
     )
     engines = "; ".join(f"'{name}' {get_engine(name).description}" for name in engine_names())
     parser.add_argument(
