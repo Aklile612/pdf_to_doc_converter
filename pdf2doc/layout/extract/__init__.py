@@ -10,6 +10,7 @@ from pdf2doc.layout.extract.images import extract_picture
 from pdf2doc.layout.extract.metadata import read_info
 from pdf2doc.layout.extract.ocr import (
     OcrMode,
+    check_language,
     embedded_ocr,
     ensure_available,
     recognize_page,
@@ -24,7 +25,7 @@ from pdf2doc.layout.extract.tables import (
 from pdf2doc.layout.extract.text import link_markers, read_text, uri_links
 from pdf2doc.layout.model import PageContent, Span, TableBox
 
-__all__ = ["OcrMode", "extract_page", "read_info"]
+__all__ = ["OcrMode", "check_language", "extract_page", "read_info"]
 
 
 def extract_page(
@@ -53,7 +54,7 @@ def extract_page(
 
     width, height = page.rect.width, page.rect.height
     if should_ocr(ocr, _text_chars(spans, tables), pictures, page.rect, config):
-        ensure_available()
+        ensure_available(config.ocr_language)
         recognized = recognize_page(page, pictures, config)
     else:
         recognized = embedded_ocr(page, pictures, config)
