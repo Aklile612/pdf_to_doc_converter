@@ -332,6 +332,19 @@ def test_check_language_accepts_tesseract_codes(language):
     assert check_language(language) == language
 
 
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        ("ENG", "eng"),
+        ("Eng+FRA", "eng+fra"),
+        ("CHI_SIM", "chi_sim"),
+        ("AMH+script/Latin", "amh+script/Latin"),
+    ],
+)
+def test_check_language_lowercases_language_codes_but_not_script_codes(language, expected):
+    assert check_language(language) == expected
+
+
 @pytest.mark.parametrize("language", ["", "eng+", "+eng", "eng fra", "eng,fra", "../eng", "eng;rm"])
 def test_check_language_rejects_other_text(language):
     with pytest.raises(ValueError, match="Tesseract language codes joined by"):
