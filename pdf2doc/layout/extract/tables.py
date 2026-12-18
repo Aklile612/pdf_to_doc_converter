@@ -7,7 +7,7 @@ import pymupdf
 from pdf2doc.layout.config import LayoutConfig
 from pdf2doc.layout.extract.drawings import Edge
 from pdf2doc.layout.geometry import overlap
-from pdf2doc.layout.model import Rule, Span, TableBox, TableCell
+from pdf2doc.layout.model import RotatedLine, Rule, Span, TableBox, TableCell
 
 Box = tuple[float, float, float, float]
 
@@ -71,6 +71,30 @@ def find_tables(
             )
         )
     return tables
+
+
+def place_in_cells(tables: list[TableBox], rotated: list[RotatedLine]) -> list[RotatedLine]:
+    """Move each vertical line (rotated 90 or 270 degrees) that sits inside a
+    table cell into that cell, so it becomes a vertical cell rather than a
+    label floating over the table. Return the lines left outside any cell."""
+    remaining = []
+    for line in rotated:
+        cell = _cell_at(tables, line) if line.rotation in (90, 270) else None
+        if cell is None:
+            remaining.append(line)
+            continue
+        cell.spans.extend(line.spans)
+        cell.rotation = line.rotation
+    return remaining
+
+
+def _cell_at(tables: list[TableBox], line: RotatedLine) -> TableCell | None:
+    cx, cy = (line.x0 + line.x1) / 2, (line.y0 + line.y1) / 2
+    for table in tables:
+        for cell in table.cells:
+            if cell.x0 <= cx <= cell.x1 and cell.y0 <= cy <= cell.y1:
+                return cell
+    return None
 
 
 def contains_span(table: TableBox, span: Span) -> bool:

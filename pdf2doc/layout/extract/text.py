@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
 from itertools import groupby
 
@@ -9,7 +10,7 @@ import pymupdf
 
 from pdf2doc.layout.config import LayoutConfig
 from pdf2doc.layout.fonts import FLAG_SUPERSCRIPT, FontInfo, clean_text, resolve_font
-from pdf2doc.layout.model import Span
+from pdf2doc.layout.model import RotatedLine, Span
 
 LINK_MARKER = "(link)"
 
@@ -27,8 +28,11 @@ def uri_links(page: pymupdf.Page) -> list[Link]:
     ]
 
 
-def read_text(page: pymupdf.Page, links: list[Link]) -> tuple[list[Span], list[Span], list[dict]]:
-    """Return the page's text spans, its icon-font spans, and its image blocks.
+def read_text(
+    page: pymupdf.Page, links: list[Link]
+) -> tuple[list[Span], list[Span], list[dict], list[RotatedLine]]:
+    """Return the page's upright text spans, its icon-font spans, its image
+    blocks, and its lines of rotated text.
 
     Character boxes are only needed to split spans at link boundaries, so the
     costlier "rawdict" extraction is used only on pages that have links.
@@ -36,18 +40,61 @@ def read_text(page: pymupdf.Page, links: list[Link]) -> tuple[list[Span], list[S
     spans: list[Span] = []
     icons: list[Span] = []
     images: list[dict] = []
+    rotated: list[RotatedLine] = []
     mode = "rawdict" if links else "dict"
     for block in page.get_text(mode, flags=_TEXT_FLAGS)["blocks"]:
         if block["type"] == 1:
             images.append(block)
             continue
         for line in block["lines"]:
-            if abs(line["dir"][1]) > 1e-3 or line["dir"][0] <= 0:
-                continue
-            for raw in line["spans"]:
-                for span in _spans(raw, links):
-                    (icons if span.font.is_icon else spans).append(span)
-    return spans, icons, images
+            rotation = _rotation(line["dir"])
+            if rotation == 0:
+                for raw in line["spans"]:
+                    for span in _spans(raw, links):
+                        (icons if span.font.is_icon else spans).append(span)
+            else:
+                rotated_line = _rotated_line(line, rotation)
+                if rotated_line is not None:
+                    rotated.append(rotated_line)
+    return spans, icons, images, rotated
+
+
+def _rotation(direction: tuple[float, float]) -> int:
+    """The line's text angle snapped to 0, 90, 180, or 270 degrees
+    counterclockwise. Text at an odd angle snaps to the nearest of these so it
+    is kept rather than dropped."""
+    angle = math.degrees(math.atan2(direction[1], direction[0]))
+    return (-round(angle / 90) * 90) % 360
+
+
+def _rotated_line(line: dict, rotation: int) -> RotatedLine | None:
+    """One line of rotated text, with the spans that carry its glyphs."""
+    spans = [s for raw in line["spans"] if (s := _rotated_span(raw, rotation)) is not None]
+    if not spans:
+        return None
+    x0, y0, x1, y1 = line["bbox"]
+    return RotatedLine(spans=spans, rotation=rotation, x0=x0, y0=y0, x1=x1, y1=y1)
+
+
+def _rotated_span(raw: dict, rotation: int) -> Span | None:
+    font = resolve_font(raw["font"], raw["flags"])
+    text = raw["text"] if font.is_icon else clean_text(raw["text"])
+    if not text.strip():
+        return None
+    color = raw["color"]
+    return Span(
+        text=text,
+        x0=raw["bbox"][0],
+        y0=raw["bbox"][1],
+        x1=raw["bbox"][2],
+        y1=raw["bbox"][3],
+        baseline=raw["origin"][1],
+        size=raw["size"],
+        font=font,
+        color=f"{color:06X}" if color else None,
+        superscript=bool(raw["flags"] & FLAG_SUPERSCRIPT),
+        rotation=rotation,
+    )
 
 
 def link_markers(

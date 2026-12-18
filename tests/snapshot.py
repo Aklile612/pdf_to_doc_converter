@@ -104,10 +104,16 @@ def _table(table: Table, indent: str) -> list[str]:
     lines = [f"{indent}TABLE {len(table.rows)}x{len(table.columns)} widths={widths}"]
     for row_index, row in enumerate(table.rows):
         for col_index, cell in enumerate(row.cells):
-            lines.append(f"{indent}  cell {row_index},{col_index}")
+            lines.append(f"{indent}  cell {row_index},{col_index}{_cell_direction(cell)}")
             for item in cell.iter_inner_content():
                 lines.extend(_describe(item, indent + "    "))
     return lines
+
+
+def _cell_direction(cell) -> str:
+    ppr = cell._tc.tcPr
+    direction = None if ppr is None else ppr.find(qn("w:textDirection"))
+    return "" if direction is None else f" dir={direction.get(qn('w:val'))}"
 
 
 def _pt(length) -> str:

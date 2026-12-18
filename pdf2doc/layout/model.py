@@ -46,6 +46,9 @@ class Span:
     spacing: float = 0.0
     """Points added after each character, so text set in a substitute font is
     as wide as in the PDF."""
+    rotation: int = 0
+    """Text angle in degrees, counterclockwise: 0 is upright, 90 reads
+    bottom-to-top, 270 reads top-to-bottom, 180 is upside down."""
 
     @property
     def center_x(self) -> float:
@@ -91,6 +94,9 @@ class TableCell:
     x1: float
     y1: float
     spans: list[Span] = field(default_factory=list)
+    rotation: int = 0
+    """Set when the cell's text is vertical, so it is drawn reading in that
+    direction (see Span.rotation); 0 is the usual horizontal cell."""
 
 
 @dataclass
@@ -107,6 +113,19 @@ class TableBox:
 
 
 @dataclass
+class RotatedLine:
+    """One line of text rotated off horizontal, with its bounding box. The
+    spans share a rotation (90, 180, or 270 degrees counterclockwise)."""
+
+    spans: list[Span]
+    rotation: int
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+
+
+@dataclass
 class PageContent:
     """Everything extracted from one page."""
 
@@ -116,6 +135,7 @@ class PageContent:
     rules: list[Rule]
     pictures: list[Picture]
     tables: list[TableBox]
+    rotated: list[RotatedLine] = field(default_factory=list)
 
 
 # Analysis
@@ -253,7 +273,26 @@ class RuleBlock:
         return RULE_LINE + self.rule.thickness
 
 
-Block = Paragraph | TableBlock | PictureBlock | RuleBlock
+@dataclass
+class RotatedTextBlock:
+    """A line of rotated text, placed at its position with the glyphs turned to
+    read in the PDF's direction."""
+
+    line: RotatedLine
+    left_indent: float
+    space_before: float = 0.0
+    page_break_before: bool = False
+
+    @property
+    def top(self) -> float:
+        return self.line.y0
+
+    @property
+    def height(self) -> float:
+        return self.line.y1 - self.line.y0
+
+
+Block = Paragraph | TableBlock | PictureBlock | RuleBlock | RotatedTextBlock
 
 
 @dataclass

@@ -23,12 +23,14 @@ from pdf2doc.layout.model import (
     Margins,
     Paragraph,
     PictureBlock,
+    RotatedTextBlock,
     RuleBlock,
     Section,
     TableBlock,
 )
 from pdf2doc.layout.render.graphics import render_picture, render_rule
 from pdf2doc.layout.render.oxml import half_point
+from pdf2doc.layout.render.rotated import render_rotated
 from pdf2doc.layout.render.table import render_table
 from pdf2doc.layout.render.text import render_paragraph
 
@@ -79,6 +81,8 @@ def _render_block(
         render_picture(document, block)
     elif isinstance(block, RuleBlock):
         render_rule(document, block)
+    elif isinstance(block, RotatedTextBlock):
+        render_rotated(document, block, body, config)
 
 
 def _set_defaults(document, body: BodyFont) -> None:

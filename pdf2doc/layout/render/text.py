@@ -73,6 +73,14 @@ def render_paragraph(container, block: Paragraph, body: BodyFont, config: Layout
         bottom_border(paragraph, block.border, block.border_space)
 
 
+def render_runs(paragraph, spans: list[Span], body: BodyFont) -> None:
+    """Add each span to paragraph as a styled run, for text that is not laid
+    out as horizontal rows (a rotated label)."""
+    for span in spans:
+        if span.text:
+            _add_run(paragraph, span.text, _style(span, span.font.family), body, None)
+
+
 def _write_text(paragraph, rows: list[Row], body: BodyFont, config: LayoutConfig) -> None:
     pieces = list(_pieces(rows, body, config))
     for link, group in groupby(pieces, key=lambda piece: piece[2]):

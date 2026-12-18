@@ -55,6 +55,14 @@ def character_spacing(run, points: float) -> None:
     run._r.get_or_add_rPr().insert_element_before(element, *_RPR_AFTER_SPACING)
 
 
+def cell_text_direction(cell, value: str) -> None:
+    """Turn the cell's text to read vertically, e.g. "btLr" (bottom-to-top) or
+    "tbRl" (top-to-bottom)."""
+    element = OxmlElement("w:textDirection")
+    element.set(qn("w:val"), value)
+    cell._tc.get_or_add_tcPr().append(element)
+
+
 def set_table_indent(table, indent: float) -> None:
     element = OxmlElement("w:tblInd")
     element.set(qn("w:w"), str(round(indent * 20)))
