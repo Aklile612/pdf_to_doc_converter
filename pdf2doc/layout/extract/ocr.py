@@ -78,14 +78,17 @@ class OcrMode(str, Enum):
 
 
 def check_language(language: str) -> str:
-    """Return language if it is Tesseract language codes joined by "+", such as
-    "eng" or "eng+fra"; raise ValueError otherwise."""
-    if not all(LANGUAGE.fullmatch(code) for code in language.split("+")):
+    """Return language, Tesseract language codes joined by "+" such as "eng" or
+    "eng+fra", with each language code lowercased; raise ValueError for other
+    text. Script codes such as "script/Latin" keep their case, since Tesseract
+    finds a code's data by its exact file name."""
+    codes = language.split("+")
+    if not all(LANGUAGE.fullmatch(code) for code in codes):
         raise ValueError(
             f"{language!r} is not Tesseract language codes joined by '+', "
             "such as 'eng' or 'eng+fra'."
         )
-    return language
+    return "+".join(code if "/" in code else code.lower() for code in codes)
 
 
 def ensure_available(language: str = "eng") -> None:
