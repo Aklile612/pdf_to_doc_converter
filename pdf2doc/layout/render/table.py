@@ -10,8 +10,9 @@ from docx.shared import Pt
 
 from pdf2doc.layout.config import LayoutConfig
 from pdf2doc.layout.model import BodyFont, Margins, TableBlock
-from pdf2doc.layout.render.oxml import set_table_indent
-from pdf2doc.layout.render.text import render_paragraph
+from pdf2doc.layout.render.oxml import cell_text_direction, set_table_indent
+from pdf2doc.layout.render.rotated import CELL_DIRECTION
+from pdf2doc.layout.render.text import render_paragraph, render_runs
 
 
 def render_table(
@@ -44,6 +45,11 @@ def render_table(
         if cell.row_span > 1 or cell.col_span > 1:
             corner = table.cell(cell.row + cell.row_span - 1, cell.col + cell.col_span - 1)
             target = target.merge(corner)
+        direction = CELL_DIRECTION.get(cell.rotation)
+        if direction is not None:
+            cell_text_direction(target, direction)
+            render_runs(target.paragraphs[0], cell.spans, body)
+            continue
         paragraphs = block.cells.get((cell.row, cell.col), [])
         for paragraph in paragraphs:
             render_paragraph(target, paragraph, body, config)

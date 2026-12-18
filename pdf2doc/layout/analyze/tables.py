@@ -10,7 +10,13 @@ from pdf2doc.layout.model import CELL_PADDING, Paragraph, TableBlock, TableBox, 
 
 
 def table_block(table: TableBox, config: LayoutConfig) -> TableBlock:
-    cells = {(cell.row, cell.col): _cell_paragraphs(cell, config) for cell in table.cells}
+    # Vertical cells are drawn from their spans directly, so they are left out
+    # of the horizontal paragraph layout here.
+    cells = {
+        (cell.row, cell.col): _cell_paragraphs(cell, config)
+        for cell in table.cells
+        if cell.rotation == 0
+    }
     return TableBlock(table=table, cells=cells)
 
 
