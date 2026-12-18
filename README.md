@@ -44,6 +44,20 @@ brew install tesseract            # macOS
 choco install tesseract           # Windows
 ```
 
+Tesseract reads English out of the box. For other languages, install their
+language packs, named by Tesseract's language codes (`amh` for Amharic,
+`fra` for French, `chi_sim` for Simplified Chinese, and so on):
+
+```bash
+sudo apt install tesseract-ocr-amh tesseract-ocr-fra   # Debian/Ubuntu
+brew install tesseract-lang                            # macOS: every language
+```
+
+On Windows, choose the languages in the Tesseract installer. Anywhere, you can
+also download a language's `.traineddata` file from
+[tesseract-ocr/tessdata](https://github.com/tesseract-ocr/tessdata) into
+Tesseract's `tessdata` folder. `tesseract --list-langs` shows what is installed.
+
 To install the latest development version from source:
 
 ```bash
@@ -61,6 +75,7 @@ pdf2doc.convert("report.pdf", "part.docx", start=0, end=5)  # pages 0-4
 pdf2doc.convert("report.pdf", "some.docx", pages=[0, 2, 7])  # chosen pages
 pdf2doc.convert("secret.pdf", "secret.docx", password="...")
 pdf2doc.convert("scan.pdf", "scan.docx", ocr="force")  # OCR (needs Tesseract)
+pdf2doc.convert("scan.pdf", "scan.docx", lang="eng+fra")  # OCR languages
 pdf2doc.convert("long.pdf", "long.docx", workers=4)  # convert pages in parallel
 ```
 
@@ -129,6 +144,7 @@ pdf2doc input.pdf --start 0 --end 5     # convert only pages 0-4
 pdf2doc input.pdf --password SECRET     # open an encrypted PDF
 pdf2doc input.pdf --force               # overwrite an existing output file
 pdf2doc input.pdf --ocr force           # OCR every page (needs Tesseract)
+pdf2doc input.pdf --lang amh            # OCR in Amharic (default: eng)
 pdf2doc input.pdf --workers 4           # convert pages in 4 processes
 pdf2doc input.pdf --engine pdf2docx     # use the pdf2docx engine (see below)
 ```
@@ -146,11 +162,22 @@ them with OCR and rebuilds the recognized words as editable, positioned text:
 pdf2doc scan.pdf             # auto: OCR only pages that look scanned
 pdf2doc scan.pdf --ocr force # OCR every page
 pdf2doc scan.pdf --ocr off   # never OCR
+pdf2doc scan.pdf --lang amh  # read Amharic
+pdf2doc scan.pdf --lang eng+fra  # a page mixing English and French
 ```
+
+`--lang` (`lang` in `convert()`) names the languages OCR reads, as Tesseract
+language codes joined by `+`, in any case (`AMH` reads as `amh`; script codes
+such as `script/Latin` are kept as written). It defaults to English (`eng`).
+Each language needs its language pack (see [Install](#install)); if one is
+missing, the conversion stops with a message naming it and how to install it.
+Only list the languages the document uses: each extra one slows recognition and
+can make it less accurate.
 
 `auto` (the default) leaves normal text PDFs untouched, so Tesseract is needed
 only when a page is actually scanned. Recognition accuracy depends on the scan
-quality and the language; see `--ocr` and the `ocr` option in `convert()`.
+quality and the language; see `--ocr` and `--lang`, or the `ocr` and `lang`
+options of `convert()`.
 
 Both `auto` and `off` can reuse the hidden text in a searchable scan without
 Tesseract. Words from that layer are grouped by line, and page-sized scan
@@ -217,6 +244,11 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/data pdf2doc /data/input.p
   pages, and `--ocr force` reads every page.
 - **"OCR needs the Tesseract engine".** Install the `ocr` extra and the
   Tesseract system package, as the message and [Install](#install) describe.
+- **"Tesseract has no language data for ...".** A language given to `--lang`
+  is not installed. Install its language pack as the message and
+  [Install](#install) describe, or check the code with `tesseract --list-langs`.
+- **OCR text is garbled.** The scan may be in another language: pass it with
+  `--lang`, such as `--lang amh` for Amharic.
 - **"is password-protected".** Remove the password with the tool that created
   the PDF, then convert again.
 - **"The 'pdf2docx' engine needs the optional pdf2docx package".** Install

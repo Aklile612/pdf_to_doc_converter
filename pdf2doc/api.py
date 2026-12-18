@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import BinaryIO, TypeAlias
 
 import pymupdf
 
 from pdf2doc.engines import DEFAULT_ENGINE, ConversionJob, get_engine
 from pdf2doc.errors import ConversionError
-from pdf2doc.layout import DEFAULT_CONFIG, LayoutConfig, OcrMode
+from pdf2doc.layout import DEFAULT_CONFIG, LayoutConfig, OcrMode, check_language
 from pdf2doc.validation import default_output_path
 
 __all__ = ["ConversionError", "ConversionResult", "DocxTarget", "PdfSource", "convert"]
@@ -52,6 +52,7 @@ def convert(
     password: str | None = None,
     engine: str = DEFAULT_ENGINE,
     ocr: str = "auto",
+    lang: str | None = None,
     workers: int = 1,
     config: LayoutConfig = DEFAULT_CONFIG,
 ) -> ConversionResult:
@@ -71,7 +72,9 @@ def convert(
     pages, as one of "auto" (default; recognize text on pages that look
     scanned), "force" (recognize every page), or "off". It needs the `ocr`
     extra and the Tesseract engine installed, and only the layout engine
-    uses it.
+    uses it. lang names the languages OCR reads, as Tesseract codes joined by
+    "+" (such as "amh" or "eng+fra"); it defaults to config.ocr_language,
+    "eng", and each language needs its Tesseract language pack.
 
     workers is how many worker processes to convert pages in, used by the
     layout engine only. The default of 1 keeps everything in this process; a
@@ -81,11 +84,14 @@ def convert(
 
     Raises ConversionError if the PDF cannot be opened or converted, the
     password is missing or wrong, the pages are out of range, the engine is
-    unknown or unavailable, or OCR is needed but not installed. Raises
-    TypeError or ValueError for invalid arguments.
+    unknown or unavailable, or OCR is needed but Tesseract or one of the
+    requested language packs is not installed. Raises TypeError or ValueError
+    for invalid arguments.
     """
     selected = get_engine(engine)
     ocr_mode = _ocr_mode(ocr)
+    if lang is not None:
+        config = replace(config, ocr_language=check_language(lang))
     if workers < 1:
         raise ValueError(f"workers must be 1 or greater, not {workers}.")
     if pages is not None and (start is not None or end is not None):

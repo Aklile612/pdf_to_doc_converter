@@ -83,7 +83,8 @@ class LayoutConfig:
 
     # OCR
     ocr_language: str = "eng"
-    """Tesseract language(s) to recognize, e.g. "eng" or "eng+deu" (see #10)."""
+    """Tesseract language(s) to recognize, as codes joined by "+", e.g. "eng" or
+    "eng+deu". Set by the `lang` argument of convert() and the --lang flag."""
     ocr_dpi: int = 300
     """Resolution at which pages are rendered for OCR; 300 suits most scans, and
     higher resolutions read no better."""

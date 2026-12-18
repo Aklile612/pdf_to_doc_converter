@@ -12,6 +12,7 @@ import pytest
 from docx import Document
 
 from pdf2doc import convert
+from pdf2doc.cli import main
 from pdf2doc.errors import ConversionError
 from tests import hocr
 
@@ -51,6 +52,7 @@ def fake_tesseract(monkeypatch):
     """Make OCR available and have it recognize the words a test gives, on one line."""
     pytesseract = pytest.importorskip("pytesseract")
     monkeypatch.setattr(pytesseract, "get_tesseract_version", lambda: "5.0.0")
+    monkeypatch.setattr(pytesseract, "get_languages", lambda *a, **k: ["eng", "osd"])
 
     def recognize(words):
         boxes = [(300 + i * 400, 400, 640 + i * 400, 450) for i in range(len(words))]
@@ -112,6 +114,90 @@ def test_invalid_ocr_mode_is_rejected(tmp_path):
 
     with pytest.raises(ValueError, match="ocr must be one of"):
         convert(str(pdf), str(tmp_path / "out.docx"), ocr="sometimes")
+
+
+def test_lang_flag_sets_the_languages_tesseract_reads(tmp_path, fake_tesseract, monkeypatch):
+    import pytesseract
+
+    fake_tesseract(["Bonjour", "le", "monde"])
+    recognize = pytesseract.image_to_pdf_or_hocr
+    languages = []
+
+    def record(*args, **kwargs):
+        languages.append(kwargs["lang"])
+        return recognize(*args, **kwargs)
+
+    monkeypatch.setattr(pytesseract, "image_to_pdf_or_hocr", record)
+    monkeypatch.setattr(pytesseract, "get_languages", lambda *a, **k: ["eng", "fra", "osd"])
+    pdf = image_only_pdf(tmp_path / "scan.pdf", ["ignored, recognition is mocked"])
+    output = tmp_path / "scan.docx"
+
+    exit_code = main([pdf, "-o", str(output), "--lang", "Eng+FRA"])
+
+    assert exit_code == 0
+    assert languages == ["eng+fra"]
+    assert "Bonjour le monde" in _text(str(output))
+
+
+def test_ocr_reads_english_by_default(tmp_path, fake_tesseract, monkeypatch):
+    import pytesseract
+
+    fake_tesseract(["Recognized"])
+    recognize = pytesseract.image_to_pdf_or_hocr
+    languages = []
+
+    def record(*args, **kwargs):
+        languages.append(kwargs["lang"])
+        return recognize(*args, **kwargs)
+
+    monkeypatch.setattr(pytesseract, "image_to_pdf_or_hocr", record)
+    pdf = image_only_pdf(tmp_path / "scan.pdf", ["ignored, recognition is mocked"])
+
+    convert(pdf, str(tmp_path / "scan.docx"))
+
+    assert languages == ["eng"]
+
+
+def test_a_missing_language_pack_explains_how_to_install_it(tmp_path, fake_tesseract, capsys):
+    fake_tesseract(["Unused"])
+    pdf = image_only_pdf(tmp_path / "scan.pdf", ["ignored, recognition is mocked"])
+
+    exit_code = main([pdf, "-o", str(tmp_path / "scan.docx"), "--lang", "amh"])
+
+    assert exit_code == 1
+    error = capsys.readouterr().err
+    assert "no language data for amh" in error
+    assert "apt install tesseract-ocr-amh" in error
+
+
+def test_a_text_pdf_needs_no_language_pack(tmp_path):
+    source = pymupdf.open()
+    source.new_page().insert_text((72, 72), "Plain digital text")
+    pdf = tmp_path / "text.pdf"
+    source.save(pdf)
+    source.close()
+    output = tmp_path / "text.docx"
+
+    convert(str(pdf), str(output), lang="amh")
+
+    assert "Plain digital text" in _text(str(output))
+
+
+def test_invalid_lang_is_rejected(tmp_path):
+    pdf = image_only_pdf(tmp_path / "scan.pdf", ["words"])
+
+    with pytest.raises(ValueError, match="Tesseract language codes joined by"):
+        convert(pdf, str(tmp_path / "scan.docx"), lang="eng fra")
+
+
+def test_cli_rejects_an_invalid_lang(tmp_path, capsys):
+    pdf = image_only_pdf(tmp_path / "scan.pdf", ["words"])
+
+    with pytest.raises(SystemExit) as caught:
+        main([pdf, "-o", str(tmp_path / "scan.docx"), "--lang", "eng,fra"])
+
+    assert caught.value.code == 2
+    assert "Tesseract language codes joined by" in capsys.readouterr().err
 
 
 def test_auto_ocr_needs_tesseract_when_a_page_is_scanned(tmp_path, monkeypatch):

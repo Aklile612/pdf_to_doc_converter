@@ -12,7 +12,13 @@ import pytest
 
 from pdf2doc.errors import ConversionError
 from pdf2doc.layout.config import DEFAULT_CONFIG, LayoutConfig
-from pdf2doc.layout.extract.ocr import OcrMode, ensure_available, recognize_page, should_ocr
+from pdf2doc.layout.extract.ocr import (
+    OcrMode,
+    check_language,
+    ensure_available,
+    recognize_page,
+    should_ocr,
+)
 from pdf2doc.layout.model import Picture
 from tests import hocr
 
@@ -270,6 +276,79 @@ def test_ensure_available_without_tesseract_binary_explains_install(monkeypatch)
 
     with pytest.raises(ConversionError, match="Tesseract"):
         ensure_available()
+
+
+@pytest.fixture
+def installed_languages(monkeypatch):
+    """Make Tesseract available with the given language packs installed."""
+    pytesseract = pytest.importorskip("pytesseract")
+    monkeypatch.setattr(pytesseract, "get_tesseract_version", lambda: "5.0.0")
+
+    def install(*languages):
+        monkeypatch.setattr(pytesseract, "get_languages", lambda *a, **k: list(languages))
+
+    return install
+
+
+def test_ensure_available_accepts_installed_languages(installed_languages):
+    installed_languages("eng", "fra", "osd")
+
+    ensure_available("eng+fra")
+
+
+def test_ensure_available_lists_missing_languages_and_how_to_install_them(installed_languages):
+    installed_languages("eng", "osd")
+
+    with pytest.raises(ConversionError) as caught:
+        ensure_available("eng+amh+chi_sim")
+
+    message = str(caught.value)
+    assert "no language data for amh, chi_sim" in message
+    assert "installed: eng, osd" in message
+    assert "apt install tesseract-ocr-amh tesseract-ocr-chi-sim" in message
+    assert "brew install tesseract-lang" in message
+
+
+def test_ensure_available_leaves_codes_it_cannot_list_to_tesseract(installed_languages):
+    installed_languages("eng", "osd")
+
+    ensure_available("eng+script/Latin")
+
+
+def test_ensure_available_skips_the_check_when_tesseract_cannot_list_languages(monkeypatch):
+    pytesseract = pytest.importorskip("pytesseract")
+    monkeypatch.setattr(pytesseract, "get_tesseract_version", lambda: "5.0.0")
+
+    def unlisted(*args, **kwargs):
+        raise pytesseract.TesseractNotFoundError()
+
+    monkeypatch.setattr(pytesseract, "get_languages", unlisted)
+
+    ensure_available("amh")
+
+
+@pytest.mark.parametrize("language", ["eng", "eng+fra", "chi_sim", "eng+chi_tra", "script/Latin"])
+def test_check_language_accepts_tesseract_codes(language):
+    assert check_language(language) == language
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        ("ENG", "eng"),
+        ("Eng+FRA", "eng+fra"),
+        ("CHI_SIM", "chi_sim"),
+        ("AMH+script/Latin", "amh+script/Latin"),
+    ],
+)
+def test_check_language_lowercases_language_codes_but_not_script_codes(language, expected):
+    assert check_language(language) == expected
+
+
+@pytest.mark.parametrize("language", ["", "eng+", "+eng", "eng fra", "eng,fra", "../eng", "eng;rm"])
+def test_check_language_rejects_other_text(language):
+    with pytest.raises(ValueError, match="Tesseract language codes joined by"):
+        check_language(language)
 
 
 PAGE = pymupdf.Rect(0, 0, 612, 792)
