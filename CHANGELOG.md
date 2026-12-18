@@ -10,9 +10,9 @@ include breaking changes.
 ### Added
 - Choose the languages OCR reads with `--lang` or the `lang` argument to
   `convert()`, as Tesseract codes joined by `+` (such as `amh` or `eng+fra`).
-  English stays the default. A language whose Tesseract language pack is not
-  installed stops the conversion with a message naming it and how to install
-  it.
+  Language codes are lowercased, so `ENG` works. English stays the default. A
+  language whose Tesseract language pack is not installed stops the conversion
+  with a message naming it and how to install it.
 - Keep rotated and vertical text instead of dropping it. Text turned 90 or 270
   degrees (side labels, vertical headings) is set to read in its direction; a
   vertical header inside a bordered table stays in its cell, and a label
