@@ -132,7 +132,7 @@ def test_lang_flag_sets_the_languages_tesseract_reads(tmp_path, fake_tesseract, 
     pdf = image_only_pdf(tmp_path / "scan.pdf", ["ignored, recognition is mocked"])
     output = tmp_path / "scan.docx"
 
-    exit_code = main([pdf, "-o", str(output), "--lang", "eng+fra"])
+    exit_code = main([pdf, "-o", str(output), "--lang", "Eng+FRA"])
 
     assert exit_code == 0
     assert languages == ["eng+fra"]
