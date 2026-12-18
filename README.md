@@ -167,11 +167,12 @@ pdf2doc scan.pdf --lang eng+fra  # a page mixing English and French
 ```
 
 `--lang` (`lang` in `convert()`) names the languages OCR reads, as Tesseract
-language codes joined by `+`. It defaults to English (`eng`). Each language
-needs its language pack (see [Install](#install)); if one is missing, the
-conversion stops with a message naming it and how to install it. Only list the
-languages the document uses: each extra one slows recognition and can make it
-less accurate.
+language codes joined by `+`, in any case (`AMH` reads as `amh`; script codes
+such as `script/Latin` are kept as written). It defaults to English (`eng`).
+Each language needs its language pack (see [Install](#install)); if one is
+missing, the conversion stops with a message naming it and how to install it.
+Only list the languages the document uses: each extra one slows recognition and
+can make it less accurate.
 
 `auto` (the default) leaves normal text PDFs untouched, so Tesseract is needed
 only when a page is actually scanned. Recognition accuracy depends on the scan
