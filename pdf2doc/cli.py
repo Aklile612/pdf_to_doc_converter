@@ -8,7 +8,7 @@ import sys
 from pdf2doc import __version__
 from pdf2doc.api import ConversionError, convert
 from pdf2doc.engines import DEFAULT_ENGINE, engine_names, get_engine
-from pdf2doc.layout import OcrMode
+from pdf2doc.layout import OcrMode, check_language
 from pdf2doc.validation import (
     ValidationError,
     check_overwrite,
@@ -25,6 +25,13 @@ def _worker_count(value: str) -> int:
     if count < 1:
         raise argparse.ArgumentTypeError("must be 1 or greater")
     return count
+
+
+def _language(value: str) -> str:
+    try:
+        return check_language(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -63,6 +70,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Read scanned or image-only pages as text with OCR: 'auto' (default) "
         "only on pages that look scanned, 'force' on every page, 'off' never. "
         "Needs the 'ocr' extra and Tesseract installed.",
+    )
+    parser.add_argument(
+        "--lang",
+        type=_language,
+        metavar="LANGS",
+        help="Languages OCR reads, as Tesseract codes joined by '+', such as "
+        "'amh' or 'eng+fra' (default: eng). Each needs its Tesseract language pack.",
     )
     parser.add_argument(
         "--force",
@@ -114,6 +128,7 @@ def main(argv: list[str] | None = None) -> int:
             password=args.password,
             engine=args.engine,
             ocr=args.ocr,
+            lang=args.lang,
             workers=args.workers,
         )
     except (ValidationError, ConversionError) as exc:
