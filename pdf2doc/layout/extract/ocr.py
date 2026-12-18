@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import io
 import math
+import re
 import statistics
 from dataclasses import dataclass
 from enum import Enum
@@ -37,6 +38,11 @@ INSTALL_HINT = (
     "`apt install tesseract-ocr` (Debian/Ubuntu), `brew install tesseract` (macOS), "
     "or `choco install tesseract` (Windows)."
 )
+
+LANGUAGE = re.compile(r"[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)?")
+"""One Tesseract language code, such as "eng", "chi_sim", or "script/Latin"."""
+LISTED_LANGUAGE = re.compile(r"[a-z_]+")
+"""The language codes pytesseract.get_languages() reports; it skips others."""
 
 SIZE_PER_HEIGHT = 1.08
 """Font size of proportional text as a multiple of Tesseract's line height
@@ -71,8 +77,20 @@ class OcrMode(str, Enum):
     """Run OCR on every converted page."""
 
 
-def ensure_available() -> None:
-    """Raise ConversionError with install steps unless OCR can run."""
+def check_language(language: str) -> str:
+    """Return language if it is Tesseract language codes joined by "+", such as
+    "eng" or "eng+fra"; raise ValueError otherwise."""
+    if not all(LANGUAGE.fullmatch(code) for code in language.split("+")):
+        raise ValueError(
+            f"{language!r} is not Tesseract language codes joined by '+', "
+            "such as 'eng' or 'eng+fra'."
+        )
+    return language
+
+
+def ensure_available(language: str = "eng") -> None:
+    """Raise ConversionError with install steps unless OCR can run in language
+    (Tesseract codes joined by "+")."""
     try:
         import pytesseract
     except ImportError:
@@ -81,6 +99,30 @@ def ensure_available() -> None:
         pytesseract.get_tesseract_version()
     except Exception:
         raise ConversionError(INSTALL_HINT) from None
+    try:
+        installed = set(pytesseract.get_languages())
+    except Exception:
+        return  # Recognition itself reports a language it cannot load.
+    missing = [
+        code
+        for code in language.split("+")
+        if LISTED_LANGUAGE.fullmatch(code) and code not in installed
+    ]
+    if missing:
+        raise ConversionError(_missing_languages(missing, installed))
+
+
+def _missing_languages(missing: list[str], installed: set[str]) -> str:
+    packages = " ".join(f"tesseract-ocr-{code.replace('_', '-')}" for code in missing)
+    return (
+        f"Tesseract has no language data for {', '.join(missing)} "
+        f"(installed: {', '.join(sorted(installed)) or 'none'}). Install the language "
+        f"packs, then convert again: `apt install {packages}` (Debian/Ubuntu), "
+        "`brew install tesseract-lang` (macOS), or choose the languages in the "
+        "Tesseract installer (Windows). Or download each <code>.traineddata file "
+        "from https://github.com/tesseract-ocr/tessdata into Tesseract's tessdata "
+        "folder."
+    )
 
 
 def should_ocr(
