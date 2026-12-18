@@ -102,6 +102,29 @@ def table(directory: Path) -> str:
     return build_pdf(directory, draw, name="table.pdf")
 
 
+def rotated(directory: Path) -> str:
+    """A horizontal heading with vertical labels on each side (one reading
+    bottom-to-top, one top-to-bottom), and a bordered table with a vertical
+    header column."""
+
+    xs, ys = (LEFT, LEFT + 24, 360), (300, 330, 360)
+
+    def draw(page: pymupdf.Page, _: int) -> None:
+        page.insert_text((LEFT + 40, 150), "Quarterly figures", fontname="hebo", fontsize=14)
+        page.insert_text((LEFT, 260), "Revenue (bottom-up)", fontsize=11, rotate=90)
+        page.insert_text((RIGHT, 110), "Costs (top-down)", fontsize=11, rotate=270)
+        for x in xs:
+            page.draw_line((x, ys[0]), (x, ys[-1]), width=0.8)
+        for y in ys:
+            page.draw_line((xs[0], y), (xs[-1], y), width=0.8)
+        page.insert_text((LEFT + 18, ys[1] - 4), "Q1", fontsize=10, rotate=90)
+        page.insert_text((LEFT + 18, ys[2] - 4), "Q2", fontsize=10, rotate=90)
+        page.insert_text((xs[1] + 6, ys[0] + 18), "North region", fontsize=10)
+        page.insert_text((xs[1] + 6, ys[1] + 18), "South region", fontsize=10)
+
+    return build_pdf(directory, draw, name="rotated.pdf")
+
+
 def multipage(directory: Path) -> str:
     """A paragraph that runs over a full page onto the next, then a page that
     ends early, then a short final page."""
@@ -123,5 +146,6 @@ SAMPLES: dict[str, Callable[[Path], str]] = {
     "article": article,
     "multipage": multipage,
     "resume": resume,
+    "rotated": rotated,
     "table": table,
 }

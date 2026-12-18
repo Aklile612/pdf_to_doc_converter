@@ -8,6 +8,11 @@ include breaking changes.
 ## [Unreleased]
 
 ### Added
+- Keep rotated and vertical text instead of dropping it. Text turned 90 or 270
+  degrees (side labels, vertical headings) is set to read in its direction; a
+  vertical header inside a bordered table stays in its cell, and a label
+  elsewhere becomes a one-cell table. Text at other angles is kept upright so
+  none is lost.
 - Convert pages in parallel worker processes for long documents, with
   identical output. Set it with the `workers` argument to `convert()`, the
   `--workers` flag, or pdf2docx's `multi_processing` and `cpu_count` on

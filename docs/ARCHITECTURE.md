@@ -77,7 +77,7 @@ PDF page ──extract──► PageContent ──analyze──► PageLayout �
 | `layout/parallel.py` | Extracts pages, optionally in worker processes that each reopen the PDF, for long documents. |
 | `layout/fonts.py` | PDF font name → Word font family, bold/italic, icon and symbol fonts. |
 | `layout/geometry.py` | Small shared geometry helpers. |
-| `layout/extract/text.py` | Text spans, split at link boundaries; markers for icon-only links. |
+| `layout/extract/text.py` | Text spans, split at link boundaries; markers for icon-only links; rotated and vertical text as separate lines. |
 | `layout/extract/drawings.py` | Horizontal rules, underlines, and the strokes that outline tables. |
 | `layout/extract/tables.py` | Bordered tables: grid, merged cells, and the text in each cell. |
 | `layout/extract/images.py` | Raster images. |
@@ -95,6 +95,7 @@ PDF page ──extract──► PageContent ──analyze──► PageLayout �
 | `layout/render/text.py` | Paragraphs, runs, and hyperlinks. |
 | `layout/render/table.py` | Tables. |
 | `layout/render/graphics.py` | Pictures and standalone rules. |
+| `layout/render/rotated.py` | Rotated and vertical text, in a one-cell table with a text direction. |
 | `layout/render/oxml.py` | WordprocessingML that python-docx has no API for. |
 
 ### Dependency rules

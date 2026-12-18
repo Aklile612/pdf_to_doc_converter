@@ -182,7 +182,11 @@ The layout engine is new. It does not yet handle:
   order.
 - **Headers and footers**: repeated page headers and footers stay in the body
   text.
-- **Rotated or vertical text**: it is skipped.
+- **Rotated or vertical text**: text turned 90 or 270 degrees (side labels,
+  vertical headings) is kept and set to read in its direction. A vertical
+  header inside a bordered table stays in its cell; a label elsewhere becomes a
+  one-cell table placed in reading order, not floated beside the text.
+  Upside-down text is kept but set upright.
 - **Fonts**: they are not embedded in the `.docx`.
 
 For documents that rely on these, the pdf2docx engine is still available as

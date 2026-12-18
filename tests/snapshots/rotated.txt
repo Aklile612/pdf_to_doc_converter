@@ -1,0 +1,28 @@
+properties title='' author=''
+section 612x792 margins L72 R252 T110 B72
+body font Arial 10
+
+TABLE 1x1 widths=['15.1']
+  cell 0,0 dir=tbRl
+    P
+      'Costs (top-down)' size=11
+P indent=40 line=16.8
+  'Quarterly figures' bold size=14
+TABLE 1x1 widths=['15.1']
+  cell 0,0 dir=btLr
+    P
+      'Revenue (bottom-up)' size=11
+TABLE 2x2 widths=['24', '264']
+  cell 0,0 dir=btLr
+    P
+      'Q1'
+  cell 0,1
+    P indent=0.6 before=8.1 line=12
+      'North region'
+  cell 1,0 dir=btLr
+    P
+      'Q2'
+  cell 1,1
+    P indent=0.6 before=8.1 line=12
+      'South region'
+P
