@@ -8,6 +8,9 @@ include breaking changes.
 ## [Unreleased]
 
 ### Added
+- Report how many pages were read by OCR: on the command line ("12 page(s) ...:
+  9 native, 3 via OCR"), and as `ocr_pages` and `native_pages` on
+  `ConversionResult`.
 - Choose the languages OCR reads with `--lang` or the `lang` argument to
   `convert()`, as Tesseract codes joined by `+` (such as `amh` or `eng+fra`).
   Language codes are lowercased, so `ENG` works. English stays the default. A
@@ -35,6 +38,10 @@ include breaking changes.
   upright.
 
 ### Fixed
+- `--ocr auto` now reads scanned pages it used to leave as images: those with a
+  page number, Bates number, or notice in the margins, a diagonal watermark, or
+  a hidden text layer that cannot be reused, and those stored as strips or
+  tiles. Text in the margins is kept as it is.
 - Reuse the hidden text layer of searchable scans without duplicating full-page
   raster layers. Group hidden words by line, and keep the original image when
   there is too little text to safely replace it. Crop isolated, high-contrast
@@ -42,6 +49,8 @@ include breaking changes.
   has no clean crop.
 
 ### Changed
+- An engine's `convert` returns `PageCounts` (pages converted, pages read by
+  OCR) instead of a number.
 - Pages of different sizes become separate Word sections, each with its own
   page size and margins.
 - A paragraph's line spacing is the average distance between its lines, so it

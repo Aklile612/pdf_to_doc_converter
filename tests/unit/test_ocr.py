@@ -13,12 +13,11 @@ import pytest
 from pdf2doc.errors import ConversionError
 from pdf2doc.layout.config import DEFAULT_CONFIG, LayoutConfig
 from pdf2doc.layout.extract.ocr import (
-    OcrMode,
     check_language,
     ensure_available,
     recognize_page,
-    should_ocr,
 )
+from pdf2doc.layout.extract.scan import Scan
 from pdf2doc.layout.model import Picture
 from tests import hocr
 
@@ -351,26 +350,27 @@ def test_check_language_rejects_other_text(language):
         check_language(language)
 
 
-PAGE = pymupdf.Rect(0, 0, 612, 792)
-FULL_PAGE = [Picture(0, 0, 612, 792, b"")]
+def test_text_under_a_stamp_is_left_to_the_stamp(tesseract):
+    line = text_line(
+        sans_word("Body", 80, 100, 12), sans_word("Stamp", 200, 100, 12), baseline=100, size=12
+    )
+    tesseract(hocr.page(line))
+    scan = Scan(frozenset(), stamps=((195, 85, 260, 105),))
+
+    result = recognize_page(letter_page(), [], DEFAULT_CONFIG, scan)
+
+    assert [span.text for span in result.spans] == ["Body"]
+    assert not result.has_stamps
 
 
-def test_auto_ocrs_a_page_sized_image_with_no_text():
-    assert should_ocr(OcrMode.AUTO, 0, FULL_PAGE, PAGE, DEFAULT_CONFIG)
+def test_stamps_are_read_with_the_page_when_it_is_turned(tesseract):
+    line = text_line(
+        sans_word("Body", 80, 100, 12), sans_word("Stamp", 200, 100, 12), baseline=100, size=12
+    )
+    tesseract(hocr.page(line), turn=90)
+    scan = Scan(frozenset(), stamps=((195, 85, 260, 105),))
 
+    result = recognize_page(letter_page(), [], DEFAULT_CONFIG, scan)
 
-def test_auto_skips_a_page_that_already_has_text():
-    assert not should_ocr(OcrMode.AUTO, 500, FULL_PAGE, PAGE, DEFAULT_CONFIG)
-
-
-def test_auto_skips_a_small_figure():
-    small = [Picture(0, 0, 100, 100, b"")]
-    assert not should_ocr(OcrMode.AUTO, 0, small, PAGE, DEFAULT_CONFIG)
-
-
-def test_force_ocrs_even_a_plain_text_page():
-    assert should_ocr(OcrMode.FORCE, 5000, [], PAGE, DEFAULT_CONFIG)
-
-
-def test_off_never_ocrs():
-    assert not should_ocr(OcrMode.OFF, 0, FULL_PAGE, PAGE, DEFAULT_CONFIG)
+    assert "Stamp" in "".join(span.text for span in result.spans)
+    assert result.has_stamps

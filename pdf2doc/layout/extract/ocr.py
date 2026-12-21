@@ -28,6 +28,7 @@ import pymupdf
 from pdf2doc.errors import ConversionError
 from pdf2doc.layout.config import LayoutConfig
 from pdf2doc.layout.extract.hocr import Box, OcrLine, OcrWord, parse_hocr
+from pdf2doc.layout.extract.scan import Scan, box_around, is_hidden, scan_images
 from pdf2doc.layout.extract.scan_pictures import scan_pictures
 from pdf2doc.layout.fonts import FLAG_MONO, clean_text, resolve_font
 from pdf2doc.layout.model import DESCENT, Picture, Span
@@ -58,12 +59,16 @@ Word = tuple[str, Box]
 
 @dataclass
 class RecognizedPage:
-    """What OCR read from a page, laid out on the page turned upright."""
+    """What was read from a scanned page, laid out on the page turned upright."""
 
     width: float
     height: float
     spans: list[Span]
     pictures: list[Picture]
+    from_ocr: bool = False
+    """Whether Tesseract read the text, rather than it being in the PDF."""
+    has_stamps: bool = False
+    """Whether spans include the scan's stamps, which are otherwise left out."""
 
 
 class OcrMode(str, Enum):
@@ -72,7 +77,7 @@ class OcrMode(str, Enum):
     OFF = "off"
     """Never run OCR."""
     AUTO = "auto"
-    """Run OCR only on pages that look scanned (little text, a page-sized image)."""
+    """Run OCR only on scanned pages without a usable text layer."""
     FORCE = "force"
     """Run OCR on every converted page."""
 
@@ -94,14 +99,10 @@ def check_language(language: str) -> str:
 def ensure_available(language: str = "eng") -> None:
     """Raise ConversionError with install steps unless OCR can run in language
     (Tesseract codes joined by "+")."""
-    try:
-        import pytesseract
-    except ImportError:
-        raise ConversionError(INSTALL_HINT) from None
-    try:
-        pytesseract.get_tesseract_version()
-    except Exception:
-        raise ConversionError(INSTALL_HINT) from None
+    if not _is_installed():
+        raise ConversionError(INSTALL_HINT)
+    import pytesseract
+
     try:
         installed = set(pytesseract.get_languages())
     except Exception:
@@ -113,6 +114,16 @@ def ensure_available(language: str = "eng") -> None:
     ]
     if missing:
         raise ConversionError(_missing_languages(missing, installed))
+
+
+def _is_installed() -> bool:
+    try:
+        import pytesseract
+
+        pytesseract.get_tesseract_version()
+    except Exception:
+        return False
+    return True
 
 
 def _missing_languages(missing: list[str], installed: set[str]) -> str:
@@ -128,50 +139,44 @@ def _missing_languages(missing: list[str], installed: set[str]) -> str:
     )
 
 
-def should_ocr(
-    mode: OcrMode,
-    text_chars: int,
+def read_scan(
+    page: pymupdf.Page,
+    scan: Scan,
     pictures: list[Picture],
-    page: pymupdf.Rect,
+    text_chars: int,
+    mode: OcrMode,
     config: LayoutConfig,
-) -> bool:
-    """Decide whether to OCR this page under the given mode.
+) -> RecognizedPage | None:
+    """Read a scanned page from its hidden text layer or, in AUTO when that is not
+    usable, with OCR. Return None to keep what the PDF itself holds.
 
-    In AUTO, a page is treated as scanned when it has almost no extractable
-    text yet a single image covers most of it. Finer detection is issue #9.
+    text_chars counts the page's extractable characters. A page that has some is
+    not certain to be a scan, so it is left alone if Tesseract is not installed or
+    finds too few words to justify replacing the image.
     """
-    if mode is OcrMode.OFF:
-        return False
-    if mode is OcrMode.FORCE:
-        return True
-    if text_chars > config.ocr_text_char_threshold:
-        return False
-    return any(_coverage(p, page) >= config.ocr_image_coverage for p in pictures)
+    embedded = embedded_ocr(page, scan, pictures, config)
+    if mode is not OcrMode.AUTO or (embedded is not None and embedded.spans):
+        return embedded
+    unsure = text_chars > config.ocr_text_char_threshold
+    if unsure and not _is_installed():
+        return embedded
+    ensure_available(config.ocr_language)
+    recognized = recognize_page(page, pictures, config, scan)
+    if recognized is None or (unsure and len(recognized.spans) < config.ocr_unsure_min_words):
+        return embedded
+    return recognized
 
 
 def embedded_ocr(
-    page: pymupdf.Page, pictures: list[Picture], config: LayoutConfig
+    page: pymupdf.Page, scan: Scan, pictures: list[Picture], config: LayoutConfig
 ) -> RecognizedPage | None:
     """Reuse a searchable scan's unpainted text, without running Tesseract."""
-    page_area = pymupdf.Rect(0, 0, page.cropbox.width, page.cropbox.height)
-    candidates = [
-        picture
-        for picture in pictures
-        if _coverage(picture, page_area) >= config.ocr_image_coverage
-    ]
-    if not candidates:
-        return None
-
-    scan = max(candidates, key=lambda picture: _coverage(picture, page_area))
-    scan_box = pymupdf.Rect(*_box(scan))
+    scan_box = pymupdf.Rect(*box_around(scan.images))
     fragments: list[OcrLine] = []
     for trace in page.get_texttrace():
         chars = [(chr(codepoint), origin, bbox) for codepoint, _, origin, bbox in trace["chars"]]
-        if not any(char.strip() for char, _, _ in chars):
+        if not is_hidden(trace) or not any(char.strip() for char, _, _ in chars):
             continue
-        # A page with painted text may just have a photograph or a background.
-        if trace["type"] != 3 and trace["opacity"] != 0:
-            return None
         if (
             trace["dir"][0] <= 0
             or abs(trace["dir"][1]) > config.ocr_embedded_direction_tolerance
@@ -201,21 +206,23 @@ def embedded_ocr(
     # A few hidden words do not establish that the raster is mostly text.
     # Keep the image rather than dropping possible illustrations or overlaying
     # its baked-in text with the same words again.
-    word_area = sum(
-        pymupdf.Rect(word.box).get_area() for fragment in fragments for word in fragment.words
-    )
-    if word_area < config.ocr_embedded_min_text_coverage * scan_box.get_area():
+    words = [word for fragment in fragments for word in fragment.words]
+    letters = sum(len(word.text) for word in words)
+    word_area = sum(pymupdf.Rect(word.box).get_area() for word in words)
+    if (
+        letters <= config.ocr_text_char_threshold
+        or word_area < config.ocr_embedded_min_text_coverage * scan_box.get_area()
+    ):
         return RecognizedPage(page.rect.width, page.rect.height, [], pictures)
 
-    kept = [
-        picture for picture in pictures if _coverage(picture, page_area) < config.ocr_image_coverage
-    ]
+    kept = [picture for picture in pictures if _box(picture) not in scan.images]
     lines = _embedded_lines(fragments, config)
-    spans = _spans(lines, [_box(picture) for picture in kept], 1.0, config)
+    taken = [*(_box(picture) for picture in kept), *scan.stamps]
+    spans = _spans(lines, taken, 1.0, config)
     if not spans:
         return None
     blocked = [pymupdf.Rect(word.box) for line in lines for word in line.words]
-    blocked.extend(pymupdf.Rect(_box(picture)) for picture in kept)
+    blocked.extend(pymupdf.Rect(box) for box in taken)
     crops = scan_pictures(page, scan_box, blocked, config)
     remaining = pictures if crops is None else kept + crops
     return RecognizedPage(page.rect.width, page.rect.height, spans, remaining)
@@ -268,10 +275,11 @@ def _embedded_lines(fragments: list[OcrLine], config: LayoutConfig) -> list[OcrL
 
 
 def recognize_page(
-    page: pymupdf.Page, pictures: list[Picture], config: LayoutConfig
+    page: pymupdf.Page, pictures: list[Picture], config: LayoutConfig, scan: Scan | None = None
 ) -> RecognizedPage | None:
     """Read the page with OCR and return its text and the pictures to keep, or
-    None when the page reads as a picture rather than text."""
+    None when the page reads as a picture rather than text. The stamps of scan
+    are left out where the PDF's own text for them still fits the result."""
     import pytesseract
     from PIL import Image
 
@@ -294,7 +302,9 @@ def recognize_page(
     if not words or reliable < config.ocr_min_reliable_share * len(words):
         return None
 
-    kept = [p for p in pictures if _coverage(p, page.rect) < config.ocr_image_coverage]
+    if scan is None:
+        scan = Scan(scan_images([_box(p) for p in pictures], page.rect, config))
+    kept = [p for p in pictures if _box(p) not in scan.images]
     if turn:
         size = (page.rect.width, page.rect.height)
         kept = [_crop(image, _turned(_box(p), turn, *size), scale, config) for p in kept]
@@ -306,8 +316,17 @@ def recognize_page(
         and not any(_overlaps(box, other) for other in kept_boxes)
     ]
     crops = [_crop(image, box, scale, config) for box in photos]
-    spans = _spans(result.lines, kept_boxes + photos, scale, config)
-    return RecognizedPage(image.width * scale, image.height * scale, spans, kept + crops)
+    moved = bool(turn or page.rotation)
+    stamps = [] if moved else [*scan.stamps]
+    spans = _spans(result.lines, kept_boxes + photos + stamps, scale, config)
+    return RecognizedPage(
+        image.width * scale,
+        image.height * scale,
+        spans,
+        kept + crops,
+        from_ocr=True,
+        has_stamps=moved,
+    )
 
 
 def _upright_turn(image, config: LayoutConfig) -> int:
@@ -571,10 +590,3 @@ def _blocked(box: Box, blocked: list[Box], scale: float) -> bool:
 
 def _overlaps(a: Box, b: Box) -> bool:
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
-
-
-def _coverage(picture: Picture, page: pymupdf.Rect) -> float:
-    area = page.get_area()
-    if area <= 0:
-        return 0.0
-    return (picture.x1 - picture.x0) * (picture.y1 - picture.y0) / area

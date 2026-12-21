@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from pdf2doc.engines.base import ConversionJob
-from pdf2doc.layout import build_docx
+from pdf2doc.layout import PageCounts, build_docx
 
 
 class LayoutEngine:
     name = "layout"
     description = "rebuilds the page layout as editable Word paragraphs (default)"
 
-    def convert(self, job: ConversionJob) -> int:
+    def convert(self, job: ConversionJob) -> PageCounts:
         return build_docx(
             job.document,
             job.pages,

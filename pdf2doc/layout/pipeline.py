@@ -18,7 +18,15 @@ from pdf2doc.layout.analyze import (
 from pdf2doc.layout.analyze.pagination import DEFAULT_MARGIN
 from pdf2doc.layout.config import DEFAULT_CONFIG, LayoutConfig
 from pdf2doc.layout.extract import OcrMode, read_info
-from pdf2doc.layout.model import BodyFont, DocumentSetup, Margins, PageContent, Section, Span
+from pdf2doc.layout.model import (
+    BodyFont,
+    DocumentSetup,
+    Margins,
+    PageContent,
+    PageCounts,
+    Section,
+    Span,
+)
 from pdf2doc.layout.parallel import extract_contents
 from pdf2doc.layout.render import render
 
@@ -34,9 +42,9 @@ def build_docx(
     workers: int = 1,
     source: str | bytes | None = None,
     password: str | None = None,
-) -> int:
+) -> PageCounts:
     """Convert the given pages of document to output (a path or a writable
-    binary stream); return the page count. ocr controls OCR (see OcrMode).
+    binary stream); return the page counts. ocr controls OCR (see OcrMode).
 
     With workers > 1 and source (the PDF's path or bytes) given, the pages are
     extracted in that many worker processes, which speeds up long documents;
@@ -49,7 +57,7 @@ def build_docx(
         info=read_info(document),
     )
     render(sections, setup, output, config)
-    return len(contents)
+    return PageCounts(len(contents), ocr=sum(content.from_ocr for content in contents))
 
 
 def _same_size_runs(contents: list[PageContent]) -> list[list[PageContent]]:

@@ -14,6 +14,7 @@ from docx import Document
 from pdf2doc import convert
 from pdf2doc.cli import main
 from pdf2doc.errors import ConversionError
+from pdf2doc.layout import LayoutConfig
 from tests import hocr
 
 
@@ -577,3 +578,143 @@ def test_searchable_scan_is_kept_only_for_a_picture_without_a_clean_crop(
     widths = [shape.width.pt for shape in Document(output).inline_shapes]
     assert widths == ([pytest.approx(612, abs=1)] if keeps_scan else [])
     assert _text(output).count("Printed text remains editable") == 11
+
+
+def mixed_pdf(path, stamp: str = "") -> str:
+    """Two text pages with a scanned page between them, optionally stamped in
+    its bottom margin."""
+    scan = image_only_pdf(path.with_suffix(".scan.pdf"), ["Scanned page in the middle"])
+    with pymupdf.open() as pdf:
+        pdf.new_page(width=612, height=792).insert_text((72, 100), "First digital page")
+        with pymupdf.open(scan) as scanned:
+            pdf.insert_pdf(scanned)
+        if stamp:
+            pdf[1].insert_text((270, 770), stamp, fontsize=9)
+        pdf.new_page(width=612, height=792).insert_text((72, 100), "Last digital page")
+        pdf.save(path)
+    return str(path)
+
+
+@pytest.mark.parametrize(
+    ("ocr", "native", "read"), [("auto", 2, 1), ("force", 0, 3), ("off", 3, 0)]
+)
+def test_a_mixed_pdf_reports_which_pages_were_read_by_ocr(
+    tmp_path, fake_tesseract, ocr, native, read
+):
+    fake_tesseract(["Recognized", "words"])
+    output = tmp_path / "mixed.docx"
+
+    result = convert(mixed_pdf(tmp_path / "mixed.pdf"), str(output), ocr=ocr)
+
+    assert (result.pages_converted, result.native_pages, result.ocr_pages) == (3, native, read)
+    text = _text(output)
+    assert text.count("Recognized words") == read
+    assert ("First digital page" in text and "Last digital page" in text) == (native > 0)
+
+
+def test_cli_summarizes_native_and_ocr_pages(tmp_path, fake_tesseract, capsys):
+    fake_tesseract(["Recognized", "words"])
+
+    assert main([mixed_pdf(tmp_path / "mixed.pdf"), "-o", str(tmp_path / "out.docx")]) == 0
+
+    assert "Converted 3 page(s)" in (printed := capsys.readouterr().out)
+    assert "2 native, 1 via OCR" in printed
+
+
+def test_text_pages_never_look_for_tesseract(multi_page_pdf, tmp_path, monkeypatch):
+    monkeypatch.setitem(__import__("sys").modules, "pytesseract", None)
+
+    result = convert(multi_page_pdf, str(tmp_path / "out.docx"))
+
+    assert result.ocr_pages == 0
+
+
+def test_a_stamped_scan_is_read_and_keeps_its_stamp(tmp_path, fake_tesseract):
+    fake_tesseract(["Recognized", "scanned", "words"])
+    output = tmp_path / "stamped.docx"
+
+    result = convert(
+        mixed_pdf(tmp_path / "stamped.pdf", stamp="Page 2 of 3"),
+        str(output),
+        config=LayoutConfig(ocr_unsure_min_words=3),
+    )
+
+    assert result.ocr_pages == 1
+    assert "Recognized scanned words" in _text(output)
+    assert _text(output).count("Page 2 of 3") == 1
+    assert not Document(output).inline_shapes
+
+
+def test_a_captioned_picture_with_few_words_keeps_its_image(tmp_path, fake_tesseract):
+    fake_tesseract(["Open", "24", "hours"])
+    output = tmp_path / "picture.docx"
+
+    result = convert(mixed_pdf(tmp_path / "picture.pdf", stamp="(c) ACME Corporation"), str(output))
+
+    assert result.ocr_pages == 0
+    assert len(Document(output).inline_shapes) == 1
+    assert "(c) ACME Corporation" in _text(output)
+    assert "Open 24 hours" not in _text(output)
+
+
+def test_a_stamped_page_converts_without_tesseract(tmp_path, monkeypatch):
+    monkeypatch.setitem(__import__("sys").modules, "pytesseract", None)
+    output = tmp_path / "stamped.docx"
+
+    result = convert(mixed_pdf(tmp_path / "stamped.pdf", stamp="Page 2 of 3"), str(output))
+
+    assert result.ocr_pages == 0
+    assert len(Document(output).inline_shapes) == 1
+    assert "Page 2 of 3" in _text(output)
+
+
+@pytest.mark.parametrize("ocr", ["auto", "off"])
+def test_a_searchable_scan_with_a_stamp_reuses_its_text(tmp_path, monkeypatch, ocr):
+    monkeypatch.setitem(__import__("sys").modules, "pytesseract", None)
+    pdf = searchable_scan(tmp_path / "searchable.pdf")
+    with pymupdf.open(pdf) as source:
+        source[0].insert_text((270, 770), "Page 3 of 12", fontsize=9)
+        source.saveIncr()
+    output = tmp_path / "searchable.docx"
+
+    result = convert(pdf, str(output), ocr=ocr)
+
+    assert result.ocr_pages == 0
+    assert _text(output).count("Visible scanned words") == 1
+    assert _text(output).count("Page 3 of 12") == 1
+    assert len(Document(output).inline_shapes) == 1
+
+
+def test_a_scan_with_an_unusable_hidden_layer_is_read(tmp_path, fake_tesseract):
+    fake_tesseract(["Recognized", "scanned", "words"])
+    pdf = image_only_pdf(tmp_path / "tilted.pdf", ["ignored, recognition is mocked"])
+    with pymupdf.open(pdf) as source:
+        point = pymupdf.Point(96, 120)
+        source[0].insert_text(
+            point,
+            "Hidden words that lean",
+            fontsize=22,
+            render_mode=3,
+            morph=(point, pymupdf.Matrix(1.5)),
+        )
+        source.saveIncr()
+    output = tmp_path / "tilted.docx"
+
+    convert(pdf, str(output), config=LayoutConfig(ocr_unsure_min_words=3))
+
+    assert "Recognized scanned words" in _text(output)
+    assert "Hidden words" not in _text(output)
+
+
+@pytest.mark.skipif(not _tesseract_installed(), reason="Tesseract engine not installed")
+def test_a_real_mixed_pdf_converts_fully_in_any_number_of_workers(tmp_path):
+    pdf = mixed_pdf(tmp_path / "mixed.pdf")
+    single, parallel = tmp_path / "single.docx", tmp_path / "parallel.docx"
+
+    results = [convert(pdf, str(single)), convert(pdf, str(parallel), workers=3)]
+
+    assert [(r.native_pages, r.ocr_pages) for r in results] == [(2, 1), (2, 1)]
+    assert single.read_bytes() == parallel.read_bytes()
+    text = _text(single).lower()
+    for expected in ("first digital page", "scanned page in the middle", "last digital page"):
+        assert expected in text

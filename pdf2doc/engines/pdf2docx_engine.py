@@ -8,6 +8,7 @@ from contextlib import contextmanager
 
 from pdf2doc.engines.base import ConversionJob
 from pdf2doc.errors import ConversionError
+from pdf2doc.layout import PageCounts
 
 INSTALL_HINT = "pip install 'pdf2doc-layout[pdf2docx]'"
 
@@ -16,7 +17,7 @@ class Pdf2DocxEngine:
     name = "pdf2docx"
     description = f"uses the pdf2docx library (install with: {INSTALL_HINT})"
 
-    def convert(self, job: ConversionJob) -> int:
+    def convert(self, job: ConversionJob) -> PageCounts:
         try:
             from pdf2docx import Converter
         except ImportError as exc:
@@ -35,7 +36,7 @@ class Pdf2DocxEngine:
                 # start/end range, not the page list we always pass, so this
                 # engine ignores job.workers and converts in one process.
                 converter.convert(job.output, pages=list(job.pages))
-            return sum(1 for page in converter.pages if page.finalized)
+            return PageCounts(sum(1 for page in converter.pages if page.finalized))
         finally:
             converter.close()
 
