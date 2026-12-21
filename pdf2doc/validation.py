@@ -34,12 +34,6 @@ def default_output_path(input_path: str) -> str:
     return f"{root}.docx"
 
 
-def resolve_output_path(input_path: str, output_path: str | None) -> str:
-    """Return output_path if given, otherwise the default derived from
-    input_path."""
-    return output_path if output_path is not None else default_output_path(input_path)
-
-
 def check_overwrite(output_path: str, force: bool) -> None:
     """Raise ValidationError if output_path already exists and force is
     False."""

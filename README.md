@@ -140,6 +140,8 @@ when `cpu_count` is 0). `convert` returns a `ConversionResult` with
 ```bash
 pdf2doc input.pdf                       # writes input.docx
 pdf2doc input.pdf -o output.docx        # choose the output path
+pdf2doc a.pdf b.pdf                     # convert several PDFs
+pdf2doc ./docs --out-dir ./converted    # convert every PDF in a folder
 pdf2doc input.pdf --start 0 --end 5     # convert only pages 0-4
 pdf2doc input.pdf --password SECRET     # open an encrypted PDF
 pdf2doc input.pdf --force               # overwrite an existing output file
@@ -151,6 +153,36 @@ pdf2doc input.pdf --engine pdf2docx     # use the pdf2docx engine (see below)
 
 If a font used in the PDF isn't installed, Word substitutes a similar one, so
 lines may wrap a little differently.
+
+### Many PDFs at once
+
+Give any mix of files and folders. Each `.docx` is written beside its PDF, or
+into `--out-dir`, which is created if needed:
+
+```bash
+pdf2doc ./docs --out-dir ./converted              # the PDFs directly in docs
+pdf2doc ./docs --out-dir ./converted --recursive  # and those in its subfolders
+```
+
+With `--recursive`, subfolders are recreated in the output folder, so
+`docs/2024/report.pdf` becomes `converted/2024/report.docx`. Hidden files and
+folders (names starting with a dot) are skipped.
+
+A PDF that fails does not stop the others. Its error is printed, and the run
+ends with a count:
+
+```text
+Converted 3 page(s) to './converted/a.docx': 3 native, 0 via OCR.
+pdf2doc: ./docs/bad.pdf: Could not open './docs/bad.pdf' as a PDF: ...
+Done: 1 succeeded, 1 failed.
+```
+
+The exit code is 0 when every PDF was converted and 1 when any failed. Errors go
+to standard error, so `2> errors.txt` collects them. A PDF whose `.docx` already
+exists counts as failed unless you pass `--force`. Two PDFs that would
+be written to the same `.docx` never overwrite each other: only the first is
+converted. The other options, such as `--password` and `--start`, apply to every
+PDF.
 
 ### Scanned PDFs (OCR)
 
@@ -247,7 +279,8 @@ docker build -t pdf2doc .
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/data pdf2doc /data/input.pdf
 ```
 
-`--user` lets the container write the `.docx` into your folder as you.
+`--user` lets the container write the `.docx` into your folder as you. To convert
+every PDF in the folder, pass `/data` instead of `/data/input.pdf`.
 
 ## Troubleshooting
 

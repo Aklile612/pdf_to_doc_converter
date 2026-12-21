@@ -8,6 +8,10 @@ include breaking changes.
 ## [Unreleased]
 
 ### Added
+- Convert many PDFs in one command: `pdf2doc` accepts several files and folders,
+  `--recursive` includes subfolders, and `--out-dir` sets the output folder. A
+  PDF that fails does not stop the others, and the run ends with a count of
+  successes and failures.
 - Report how many pages were read by OCR: on the command line ("12 page(s) ...:
   9 native, 3 via OCR"), and as `ocr_pages` and `native_pages` on
   `ConversionResult`.

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import io
 import os
+import shutil
 
 import pytest
 
@@ -96,3 +98,104 @@ def test_main_encrypted_pdf_without_password_explains_the_option(encrypted_pdf, 
 
     assert exit_code != 0
     assert "--password" in capsys.readouterr().err
+
+
+@pytest.fixture
+def pdf_folder(valid_pdf, multi_page_pdf, tmp_path):
+    """A folder with a PDF, a corrupt PDF between good ones, and a subfolder."""
+    folder = tmp_path / "docs"
+    (folder / "sub").mkdir(parents=True)
+    shutil.copy(valid_pdf, folder / "a.pdf")
+    (folder / "b.pdf").write_bytes(b"this is not a real pdf file")
+    shutil.copy(multi_page_pdf, folder / "c.pdf")
+    shutil.copy(valid_pdf, folder / "sub" / "a.pdf")
+    return folder
+
+
+def _outputs(folder):
+    return sorted(path.relative_to(folder).as_posix() for path in folder.rglob("*.docx"))
+
+
+def test_main_folder_converts_every_pdf_despite_a_bad_one(pdf_folder, tmp_path, capsys):
+    out = tmp_path / "new" / "converted"
+
+    exit_code = main([str(pdf_folder), "--out-dir", str(out)])
+
+    captured = capsys.readouterr()
+    assert exit_code == 1
+    assert _outputs(out) == ["a.docx", "c.docx"]
+    assert _outputs(pdf_folder) == []
+    assert captured.out.splitlines()[-1] == "Done: 2 succeeded, 1 failed."
+    assert f"pdf2doc: {pdf_folder / 'b.pdf'}: " in captured.err
+
+
+def test_main_recursive_recreates_subfolders(pdf_folder, tmp_path, capsys):
+    (pdf_folder / "b.pdf").unlink()
+    out = tmp_path / "converted"
+
+    exit_code = main([str(pdf_folder), "--recursive", "--out-dir", str(out)])
+
+    assert exit_code == 0
+    assert _outputs(out) == ["a.docx", "c.docx", "sub/a.docx"]
+    assert capsys.readouterr().out.splitlines()[-1] == "Done: 3 succeeded, 0 failed."
+
+
+def test_main_accepts_several_files_around_options(valid_pdf, multi_page_pdf, tmp_path, capsys):
+    (tmp_path / "valid.docx").write_text("already here")
+
+    exit_code = main([valid_pdf, "--force", multi_page_pdf])
+
+    assert exit_code == 0
+    assert _outputs(tmp_path) == ["multi.docx", "valid.docx"]
+    assert (tmp_path / "valid.docx").read_bytes().startswith(b"PK")
+
+
+def test_main_batch_leaves_existing_outputs_without_force(valid_pdf, multi_page_pdf, capsys):
+    existing = os.path.splitext(valid_pdf)[0] + ".docx"
+    with open(existing, "w") as file:
+        file.write("already here")
+
+    exit_code = main([valid_pdf, multi_page_pdf])
+
+    captured = capsys.readouterr()
+    assert exit_code == 1
+    assert "already exists" in captured.err
+    assert "Done: 1 succeeded, 1 failed." in captured.out
+    with open(existing) as file:
+        assert file.read() == "already here"
+
+
+def test_main_single_file_prints_no_batch_summary(valid_pdf, tmp_path, capsys):
+    exit_code = main([valid_pdf, "--out-dir", str(tmp_path / "converted")])
+
+    assert exit_code == 0
+    assert _outputs(tmp_path) == ["converted/valid.docx"]
+    assert "Done" not in capsys.readouterr().out
+
+
+def test_main_output_option_is_refused_for_a_batch(pdf_folder, tmp_path, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        main([str(pdf_folder), "-o", str(tmp_path / "out.docx")])
+
+    assert exit_info.value.code == 2
+    assert "--out-dir" in capsys.readouterr().err
+
+
+def test_main_out_dir_must_not_be_a_file(valid_pdf, not_a_pdf, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        main([valid_pdf, "--out-dir", not_a_pdf])
+
+    assert exit_info.value.code == 2
+    assert "not a folder" in capsys.readouterr().err
+
+
+def test_main_file_name_the_terminal_cannot_show_is_escaped(valid_pdf, tmp_path, monkeypatch):
+    amharic = tmp_path / "ሰላም.pdf"
+    shutil.copy(valid_pdf, amharic)
+    stdout = io.TextIOWrapper(io.BytesIO(), encoding="ascii")
+    monkeypatch.setattr("sys.stdout", stdout)
+
+    exit_code = main([str(amharic), valid_pdf])
+
+    assert exit_code == 0
+    assert b"Done: 2 succeeded, 0 failed." in stdout.buffer.getvalue()
