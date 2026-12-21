@@ -3,18 +3,16 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
+from typing import TextIO
 
 from pdf2doc import __version__
 from pdf2doc.api import ConversionError, convert
+from pdf2doc.batch import BatchItem, plan_batch
 from pdf2doc.engines import DEFAULT_ENGINE, engine_names, get_engine
 from pdf2doc.layout import OcrMode, check_language
-from pdf2doc.validation import (
-    ValidationError,
-    check_overwrite,
-    resolve_output_path,
-    validate_input_path,
-)
+from pdf2doc.validation import ValidationError, check_overwrite
 
 
 def _worker_count(value: str) -> int:
@@ -38,16 +36,31 @@ def build_parser() -> argparse.ArgumentParser:
     """Build the command-line argument parser."""
     parser = argparse.ArgumentParser(
         prog="pdf2doc",
-        description="Convert a PDF file to a Word (.docx) document.",
+        description="Convert PDF files to Word (.docx) documents.",
     )
     parser.add_argument(
-        "input",
-        help="Path to the source PDF file.",
+        "inputs",
+        nargs="+",
+        metavar="input",
+        help="PDF files to convert, or folders whose PDFs to convert.",
     )
-    parser.add_argument(
+    destination = parser.add_mutually_exclusive_group()
+    destination.add_argument(
         "-o",
         "--output",
-        help="Output .docx path (default: same name as the input PDF).",
+        help="Output .docx path, for a single PDF (default: same name as the PDF).",
+    )
+    destination.add_argument(
+        "--out-dir",
+        metavar="DIR",
+        help="Folder to write the .docx files to, created if missing (default: beside each PDF).",
+    )
+    parser.add_argument(
+        "-r",
+        "--recursive",
+        action="store_true",
+        help="Also convert PDFs in the subfolders of the given folders. With "
+        "--out-dir, the subfolders are recreated there.",
     )
     parser.add_argument(
         "--start",
@@ -81,7 +94,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--force",
         action="store_true",
-        help="Overwrite the output file if it already exists.",
+        help="Overwrite output files that already exist.",
     )
     parser.add_argument(
         "--workers",
@@ -110,36 +123,70 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     """Run the command-line interface.
 
-    Returns a process exit code (0 on success, non-zero on failure).
+    Returns a process exit code: 0 when every PDF was converted, 1 when any
+    failed.
     """
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_intermixed_args(argv)
+    batch = len(args.inputs) > 1 or os.path.isdir(args.inputs[0])
+    if batch and args.output is not None:
+        parser.error("--output names a single file; use --out-dir for several PDFs or a folder")
+    if (
+        args.out_dir is not None
+        and os.path.exists(args.out_dir)
+        and not os.path.isdir(args.out_dir)
+    ):
+        parser.error(f"--out-dir is not a folder: '{args.out_dir}'")
 
-    try:
-        validate_input_path(args.input)
-        output_path = resolve_output_path(args.input, args.output)
-        check_overwrite(output_path, args.force)
+    items = plan_batch(args.inputs, args.out_dir, args.recursive)
+    failed = 0
+    for item in items:
+        try:
+            summary = _convert(item, args)
+        except (ValidationError, ConversionError, OSError) as exc:
+            failed += 1
+            name = f"{item.source}: " if batch and item.problem is None else ""
+            _report(f"pdf2doc: {name}{exc}", sys.stderr)
+        else:
+            _report(summary)
+    if batch:
+        _report(f"Done: {len(items) - failed} succeeded, {failed} failed.")
+    return 1 if failed else 0
 
-        result = convert(
-            args.input,
-            output_path,
-            start=args.start,
-            end=args.end,
-            password=args.password,
-            engine=args.engine,
-            ocr=args.ocr,
-            lang=args.lang,
-            workers=args.workers,
-        )
-    except (ValidationError, ConversionError) as exc:
-        print(f"pdf2doc: {exc}", file=sys.stderr)
-        return 1
 
-    print(
+def _convert(item: BatchItem, args: argparse.Namespace) -> str:
+    """Convert one PDF and return a line saying what was done."""
+    if item.problem is not None:
+        raise ValidationError(item.problem)
+    output = item.output if args.output is None else args.output
+    check_overwrite(output, args.force)
+    if args.out_dir is not None:
+        os.makedirs(os.path.dirname(output) or os.curdir, exist_ok=True)
+
+    result = convert(
+        item.source,
+        output,
+        start=args.start,
+        end=args.end,
+        password=args.password,
+        engine=args.engine,
+        ocr=args.ocr,
+        lang=args.lang,
+        workers=args.workers,
+    )
+    return (
         f"Converted {result.pages_converted} page(s) to '{result.output_path}': "
         f"{result.native_pages} native, {result.ocr_pages} via OCR."
     )
-    return 0
+
+
+def _report(message: str, stream: TextIO | None = None) -> None:
+    """Print message at once, escaping what the terminal's encoding cannot show,
+    so that an unusual file name does not stop a batch."""
+    stream = stream or sys.stdout
+    encoding = stream.encoding or "utf-8"
+    text = message.encode(encoding, "backslashreplace").decode(encoding)
+    print(text, file=stream, flush=True)
 
 
 if __name__ == "__main__":
