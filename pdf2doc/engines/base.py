@@ -8,7 +8,7 @@ from typing import BinaryIO, Protocol
 
 import pymupdf
 
-from pdf2doc.layout import DEFAULT_CONFIG, LayoutConfig, OcrMode
+from pdf2doc.layout import DEFAULT_CONFIG, LayoutConfig, OcrMode, PageCounts
 
 
 @dataclass(frozen=True)
@@ -39,9 +39,9 @@ class Engine(Protocol):
     description: str
     """One-line summary shown in the CLI help."""
 
-    def convert(self, job: ConversionJob) -> int:
+    def convert(self, job: ConversionJob) -> PageCounts:
         """Write job.pages of job.document to job.output as .docx and return
-        how many pages were converted.
+        how many pages were converted, and how many of them were read by OCR.
 
         Raise pdf2doc.errors.ConversionError for problems the user can act on.
         """
