@@ -7,6 +7,7 @@ from pdf2doc import engines
 from pdf2doc.api import ConversionError, convert
 from pdf2doc.cli import main
 from pdf2doc.engines import ConversionJob
+from pdf2doc.layout import PageCounts
 
 
 class _FakeEngine:
@@ -16,10 +17,10 @@ class _FakeEngine:
     def __init__(self) -> None:
         self.job: ConversionJob | None = None
 
-    def convert(self, job: ConversionJob) -> int:
+    def convert(self, job: ConversionJob) -> PageCounts:
         self.job = job
         Document().save(job.output)
-        return len(job.pages)
+        return PageCounts(len(job.pages))
 
 
 @pytest.fixture
