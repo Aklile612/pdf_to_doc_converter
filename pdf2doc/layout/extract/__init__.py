@@ -11,11 +11,11 @@ from pdf2doc.layout.extract.metadata import read_info
 from pdf2doc.layout.extract.ocr import (
     OcrMode,
     check_language,
-    embedded_ocr,
     ensure_available,
+    read_scan,
     recognize_page,
-    should_ocr,
 )
+from pdf2doc.layout.extract.scan import Scan, find_scan
 from pdf2doc.layout.extract.tables import (
     contains_rule,
     contains_span,
@@ -23,7 +23,7 @@ from pdf2doc.layout.extract.tables import (
     place_in_cells,
 )
 from pdf2doc.layout.extract.text import link_markers, read_text, uri_links
-from pdf2doc.layout.model import PageContent, Span, TableBox
+from pdf2doc.layout.model import PageContent, RotatedLine, Span, TableBox
 
 __all__ = ["OcrMode", "check_language", "extract_page", "read_info"]
 
@@ -33,11 +33,11 @@ def extract_page(
 ) -> PageContent:
     """Extract the content of one PDF page.
 
-    ocr controls optical character recognition (see OcrMode): in AUTO a page
-    that looks scanned has its image read as text; FORCE reads every page that
-    way; OFF never does. A page that OCR finds to be a picture rather than text
-    keeps its image, and one whose text runs sideways or upside down is turned
-    upright.
+    ocr controls optical character recognition (see OcrMode): in AUTO a scanned
+    page has its image read as text, and text drawn over the scan in its margins
+    is kept as it is; FORCE reads every page's image; OFF never does. A page that
+    OCR finds to be a picture rather than text keeps its image, and one whose
+    text runs sideways or upside down is turned upright.
     """
     links = uri_links(page)
     spans, icons, image_blocks, rotated = read_text(page, links)
@@ -53,15 +53,20 @@ def extract_page(
         rotated = place_in_cells(tables, rotated)
 
     width, height = page.rect.width, page.rect.height
-    if should_ocr(ocr, _text_chars(spans, tables), pictures, page.rect, config):
+    recognized = None
+    scan = None
+    if ocr is OcrMode.FORCE:
         ensure_available(config.ocr_language)
         recognized = recognize_page(page, pictures, config)
-    else:
-        recognized = embedded_ocr(page, pictures, config)
+    elif scan := find_scan(page, [tuple(block["bbox"]) for block in image_blocks], config):
+        recognized = read_scan(page, scan, pictures, _text_chars(spans, tables), ocr, config)
     if recognized is not None:
+        keep = scan is not None and not recognized.has_stamps
         width, height = recognized.width, recognized.height
-        spans, pictures = recognized.spans, recognized.pictures
-        rules, tables, rotated = [], [], []
+        spans = recognized.spans + [s for s in spans if keep and _is_stamp(s, scan)]
+        rotated = [line for line in rotated if keep and _is_stamp(line, scan)]
+        pictures = recognized.pictures
+        rules, tables = [], []
 
     return PageContent(
         width=width,
@@ -71,7 +76,13 @@ def extract_page(
         pictures=pictures,
         tables=tables,
         rotated=rotated,
+        from_ocr=recognized is not None and recognized.from_ocr,
     )
+
+
+def _is_stamp(text: Span | RotatedLine, scan: Scan) -> bool:
+    x, y = (text.x0 + text.x1) / 2, (text.y0 + text.y1) / 2
+    return any(x0 <= x <= x1 and y0 <= y <= y1 for x0, y0, x1, y1 in scan.stamps)
 
 
 def _text_chars(spans: list[Span], tables: list[TableBox]) -> int:
