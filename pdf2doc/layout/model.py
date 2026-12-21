@@ -136,6 +136,17 @@ class PageContent:
     pictures: list[Picture]
     tables: list[TableBox]
     rotated: list[RotatedLine] = field(default_factory=list)
+    from_ocr: bool = False
+    """Whether the text was read from the page's image by OCR."""
+
+
+@dataclass(frozen=True)
+class PageCounts:
+    """How many pages were converted, and where their text came from."""
+
+    converted: int
+    ocr: int = 0
+    """How many of the converted pages were read by OCR."""
 
 
 # Analysis
