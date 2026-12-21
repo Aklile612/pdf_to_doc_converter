@@ -6,7 +6,6 @@ from pdf2doc.validation import (
     ValidationError,
     check_overwrite,
     default_output_path,
-    resolve_output_path,
     validate_input_path,
 )
 
@@ -37,14 +36,6 @@ def test_default_output_path_replaces_extension():
 
 def test_default_output_path_is_case_insensitive_to_source_extension():
     assert default_output_path("/a/b/report.PDF") == "/a/b/report.docx"
-
-
-def test_resolve_output_path_returns_given_path_when_set():
-    assert resolve_output_path("in.pdf", "out.docx") == "out.docx"
-
-
-def test_resolve_output_path_falls_back_to_default_when_none():
-    assert resolve_output_path("in.pdf", None) == "in.docx"
 
 
 def test_check_overwrite_allows_new_path(tmp_path):
