@@ -121,10 +121,26 @@ class LayoutConfig:
     ocr_mono_min_words: int = 5
     """Fewest words of two or more letters needed to judge a page typewritten."""
     ocr_text_char_threshold: int = 8
-    """In auto mode, a page with more extractable characters than this is not a scan."""
+    """A page with more visible characters than this outside its margins is not a
+    scan. A page with no more characters than this at all has no usable text."""
     ocr_image_coverage: float = 0.5
-    """In auto mode, a scan is marked when one image covers at least this fraction of
-    the page; such page-sized images are replaced by the recognized text."""
+    """A page is a scan only when one image, or several touching ones, cover at least
+    this fraction of it; such images are replaced by the recognized text."""
+    ocr_unsure_min_words: int = 20
+    """A page with an image over it that also has some text of its own may be a scan
+    with a stamp or a picture with a caption. OCR must read at least this many words
+    for its text to replace the image."""
+    scan_tile_gap: float = 1.0
+    """Images at most this many points apart are strips or tiles of one scan."""
+    scan_tile_fill: float = 0.9
+    """Touching images are one scan only when they fill at least this share of the
+    box around them."""
+    scan_stamp_margin: float = 0.1
+    """Text entirely within this fraction of the page's width or height from an edge
+    is a stamp, such as a page number, and does not stop a page being a scan."""
+    scan_watermark_slope: float = 0.1
+    """Text is a diagonal watermark when both parts of its direction exceed this
+    (about 6 degrees off level or upright)."""
     ocr_embedded_direction_tolerance: float = 0.001
     """Largest vertical component of embedded OCR text we treat as horizontal."""
     ocr_embedded_baseline_tolerance: float = 0.3
