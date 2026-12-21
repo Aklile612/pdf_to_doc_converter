@@ -81,6 +81,7 @@ PDF page ──extract──► PageContent ──analyze──► PageLayout �
 | `layout/extract/drawings.py` | Horizontal rules, underlines, and the strokes that outline tables. |
 | `layout/extract/tables.py` | Bordered tables: grid, merged cells, and the text in each cell. |
 | `layout/extract/images.py` | Raster images. |
+| `layout/extract/scan.py` | Decides whether a page is a scan, from the images that cover it (one, or touching strips) and the text drawn on it; finds the stamps in its margins. |
 | `layout/extract/ocr.py` | Optional Tesseract OCR turns a scanned page upright and reads it as positioned text spans at shared sizes, with spacing that matches the scan's widths. It can also reuse an embedded OCR text layer, grouping it by line and retaining the raster when that text is sparse. |
 | `layout/extract/scan_pictures.py` | Finds isolated picture regions in a flattened searchable scan using raster edges outside the embedded word boxes, and reports when one has no clean crop so the scan is kept. |
 | `layout/extract/hocr.py` | Parses Tesseract's hOCR output into lines, words, and picture regions. |
@@ -130,8 +131,9 @@ named constants in `model.py`.
 **A new engine** (a different way to convert the whole PDF)
 1. Create `pdf2doc/engines/<name>_engine.py` with a class that has `name`,
    `description`, and `convert(job)`, taking a `ConversionJob` and returning
-   the number of pages converted. If the engine needs a new option, add a
-   field to `ConversionJob` and a matching argument to `api.convert`.
+   `PageCounts`: the pages converted and how many were read by OCR. If the
+   engine needs a new option, add a field to `ConversionJob` and a matching
+   argument to `api.convert`.
 2. Register an instance in `pdf2doc/engines/__init__.py`.
 3. If it needs extra packages, add an optional extra to `pyproject.toml`,
    import them inside `convert`, and raise `ConversionError` with an install
