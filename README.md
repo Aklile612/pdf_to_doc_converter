@@ -99,7 +99,7 @@ import pdf2doc
 output = io.BytesIO()
 result = pdf2doc.convert(pdf_bytes, output)
 docx_bytes = output.getvalue()
-print(result.pages_converted)
+print(result.pages_converted, result.ocr_pages)  # pages in all, pages read by OCR
 ```
 
 Errors the user can act on (unreadable PDF, wrong password, pages out of
@@ -133,7 +133,7 @@ cv.close()
 `Converter.convert` accepts pdf2docx's `multi_processing` and `cpu_count`
 keywords, converting the pages in `cpu_count` worker processes (every core
 when `cpu_count` is 0). `convert` returns a `ConversionResult` with
-`output_path` and `pages_converted`.
+`output_path`, `pages_converted`, `native_pages`, and `ocr_pages`.
 
 ## Command line
 
@@ -159,7 +159,7 @@ Pages that are only images (scans, photos) have no text to extract. With the
 them with OCR and rebuilds the recognized words as editable, positioned text:
 
 ```bash
-pdf2doc scan.pdf             # auto: OCR only pages that look scanned
+pdf2doc scan.pdf             # auto: OCR only the scanned pages
 pdf2doc scan.pdf --ocr force # OCR every page
 pdf2doc scan.pdf --ocr off   # never OCR
 pdf2doc scan.pdf --lang amh  # read Amharic
@@ -174,8 +174,24 @@ missing, the conversion stops with a message naming it and how to install it.
 Only list the languages the document uses: each extra one slows recognition and
 can make it less accurate.
 
-`auto` (the default) leaves normal text PDFs untouched, so Tesseract is needed
-only when a page is actually scanned. Recognition accuracy depends on the scan
+You don't need to know whether a PDF is scanned. `auto` (the default) checks
+each page: it keeps the PDF's own text where there is some, and reads only the
+scanned pages. Each run reports what it did:
+
+```text
+Converted 12 page(s) to 'report.docx': 9 native, 3 via OCR.
+```
+
+A page counts as scanned when images cover at least half of it, as one image or
+as touching strips, and it has no real text. A page number, Bates number, or
+download notice in the margins doesn't change that: it is kept as it is, and
+OCR reads the rest. A diagonal watermark over a scan is ignored. A picture with
+a caption in the margin keeps its image unless OCR reads at least 20 words in
+it.
+
+Normal text PDFs never need Tesseract. If it is not installed, a scanned page
+stops the conversion with install steps, but a page that also has text of its
+own, such as a stamped scan, is converted without OCR. Recognition accuracy depends on the scan
 quality and the language; see `--ocr` and `--lang`, or the `ocr` and `lang`
 options of `convert()`.
 
