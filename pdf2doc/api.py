@@ -30,6 +30,14 @@ class ConversionResult:
     output_path: str | None
     """The .docx path, or None when the output was written to a stream."""
     pages_converted: int
+    ocr_pages: int = 0
+    """How many of the converted pages were read by OCR; the rest kept what the
+    PDF itself holds."""
+
+    @property
+    def native_pages(self) -> int:
+        """How many of the converted pages did not need OCR."""
+        return self.pages_converted - self.ocr_pages
 
 
 @dataclass(frozen=True)
@@ -69,8 +77,9 @@ def convert(
     layout engine.
 
     ocr controls optical character recognition for scanned or image-only
-    pages, as one of "auto" (default; recognize text on pages that look
-    scanned), "force" (recognize every page), or "off". It needs the `ocr`
+    pages, as one of "auto" (default; recognize text only on scanned pages, and
+    keep the PDF's own text on the others), "force" (recognize every page), or
+    "off". The result's ocr_pages counts the pages it read. It needs the `ocr`
     extra and the Tesseract engine installed, and only the layout engine
     uses it. lang names the languages OCR reads, as Tesseract codes joined by
     "+" (such as "amh" or "eng+fra"); it defaults to config.ocr_language,
@@ -113,7 +122,7 @@ def convert(
             ocr=ocr_mode,
             workers=workers,
         )
-        pages_converted = selected.convert(job)
+        counts = selected.convert(job)
     except ConversionError:
         raise
     except Exception as exc:
@@ -123,7 +132,7 @@ def convert(
         document.close()
 
     output_path = output if isinstance(output, str) else None
-    return ConversionResult(output_path=output_path, pages_converted=pages_converted)
+    return ConversionResult(output_path, counts.converted, counts.ocr)
 
 
 def _ocr_mode(ocr: str) -> OcrMode:
