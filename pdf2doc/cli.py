@@ -68,7 +68,7 @@ def build_parser() -> argparse.ArgumentParser:
         choices=[mode.value for mode in OcrMode],
         default=OcrMode.AUTO.value,
         help="Read scanned or image-only pages as text with OCR: 'auto' (default) "
-        "only on pages that look scanned, 'force' on every page, 'off' never. "
+        "only on scanned pages, 'force' on every page, 'off' never. "
         "Needs the 'ocr' extra and Tesseract installed.",
     )
     parser.add_argument(
@@ -135,7 +135,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"pdf2doc: {exc}", file=sys.stderr)
         return 1
 
-    print(f"Converted {result.pages_converted} page(s) to '{result.output_path}'.")
+    print(
+        f"Converted {result.pages_converted} page(s) to '{result.output_path}': "
+        f"{result.native_pages} native, {result.ocr_pages} via OCR."
+    )
     return 0
 
 
