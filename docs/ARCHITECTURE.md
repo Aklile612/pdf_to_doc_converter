@@ -9,7 +9,7 @@ does, and where to make a change. Read it before your first contribution.
 pdf2doc input.pdf        pdf2doc.convert(...)      pdf2doc.Converter / parse
    │                            │                         │
    ▼                            │                         │
-cli.py ──► validation.py        │                compat.py (pdf2docx-style API)
+cli.py ──► batch.py             │                compat.py (pdf2docx-style API)
    │                            │                         │
    └────────────────────────────┼─────────────────────────┘
                                 ▼
@@ -21,8 +21,12 @@ engines/ registry ──► the selected Engine
                         └── pdf2docx_engine.py (optional extra)
 ```
 
-- **`cli.py`** parses arguments and prints results. It checks paths with
-  `validation.py` and contains no conversion logic.
+- **`cli.py`** parses arguments, converts each planned PDF with `api.convert`,
+  and prints results. It carries on after a PDF fails and contains no conversion
+  logic.
+- **`batch.py`** turns the files and folders on the command line into a list of
+  PDFs, each with its output path or the reason it cannot be converted. It checks
+  paths with `validation.py` and never opens a PDF.
 - **`api.py`** is the public Python API (`pdf2doc.convert`). It accepts a PDF
   path, bytes, or binary stream and a `.docx` path or binary stream. It opens
   the PDF, unlocks it with the password, and resolves `start`/`end` or `pages`
