@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import shutil
 
 import pytest
@@ -199,3 +200,54 @@ def test_main_file_name_the_terminal_cannot_show_is_escaped(valid_pdf, tmp_path,
 
     assert exit_code == 0
     assert b"Done: 2 succeeded, 0 failed." in stdout.buffer.getvalue()
+
+
+def test_main_quiet_suppresses_success_lines_but_not_errors(pdf_folder, tmp_path, capsys):
+    out = tmp_path / "converted"
+
+    exit_code = main([str(pdf_folder), "--out-dir", str(out), "--quiet"])
+
+    captured = capsys.readouterr()
+    assert exit_code == 1
+    assert "Converted" not in captured.out
+    assert "Done: 2 succeeded, 1 failed." in captured.out
+    assert f"pdf2doc: {pdf_folder / 'b.pdf'}: " in captured.err
+
+
+def test_main_quiet_on_a_single_file_prints_nothing_but_still_converts(valid_pdf, tmp_path, capsys):
+    output = str(tmp_path / "out.docx")
+
+    exit_code = main([valid_pdf, "-o", output, "--quiet"])
+
+    assert exit_code == 0
+    assert os.path.exists(output)
+    assert capsys.readouterr().out == ""
+
+
+def test_main_verbose_announces_each_file_and_shows_elapsed_time(
+    valid_pdf, multi_page_pdf, tmp_path, capsys
+):
+    exit_code = main([valid_pdf, multi_page_pdf, "--out-dir", str(tmp_path), "--verbose"])
+
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert f"Converting '{valid_pdf}' (1 page(s))..." in captured.err
+    assert f"Converting '{multi_page_pdf}' (3 page(s))..." in captured.err
+    assert re.search(r"via OCR\. \(\d+\.\d+s\)", captured.out)
+
+
+def test_main_quiet_and_verbose_are_mutually_exclusive(valid_pdf, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        main([valid_pdf, "--quiet", "--verbose"])
+
+    assert exit_info.value.code == 2
+    assert "not allowed" in capsys.readouterr().err
+
+
+def test_main_default_output_has_no_color_codes_when_not_a_tty(valid_pdf, tmp_path, capsys):
+    exit_code = main([valid_pdf, "-o", str(tmp_path / "out.docx")])
+
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert "\x1b[" not in captured.out
+    assert "\x1b[" not in captured.err
