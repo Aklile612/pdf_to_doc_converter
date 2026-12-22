@@ -18,6 +18,7 @@ from pdf2doc.layout.config import LayoutConfig
 from pdf2doc.layout.model import (
     Block,
     BodyFont,
+    ColumnsBlock,
     DocumentInfo,
     DocumentSetup,
     Margins,
@@ -31,7 +32,7 @@ from pdf2doc.layout.model import (
 from pdf2doc.layout.render.graphics import render_picture, render_rule
 from pdf2doc.layout.render.oxml import half_point
 from pdf2doc.layout.render.rotated import render_rotated
-from pdf2doc.layout.render.table import render_table
+from pdf2doc.layout.render.table import render_columns, render_table
 from pdf2doc.layout.render.text import render_paragraph
 
 # Fixed zip entry metadata, so output does not depend on the clock or the OS.
@@ -83,6 +84,8 @@ def _render_block(
         render_rule(document, block)
     elif isinstance(block, RotatedTextBlock):
         render_rotated(document, block, body, config)
+    elif isinstance(block, ColumnsBlock):
+        render_columns(document, block, body, margins, config)
 
 
 def _set_defaults(document, body: BodyFont) -> None:
