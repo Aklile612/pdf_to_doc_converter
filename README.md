@@ -77,7 +77,12 @@ pdf2doc.convert("secret.pdf", "secret.docx", password="...")
 pdf2doc.convert("scan.pdf", "scan.docx", ocr="force")  # OCR (needs Tesseract)
 pdf2doc.convert("scan.pdf", "scan.docx", lang="eng+fra")  # OCR languages
 pdf2doc.convert("long.pdf", "long.docx", workers=4)  # convert pages in parallel
+pdf2doc.convert("big.pdf", on_progress=lambda done, total: print(done, "/", total))
 ```
+
+`on_progress`, if given, is called as pages are extracted, with how many of
+the selected pages are done and the total so far; the CLI uses it to drive its
+progress bar. Only the layout engine calls it.
 
 `workers` sets how many worker processes convert pages at once. The default of
 1 is single-process; a larger value speeds up long documents and produces the
@@ -149,10 +154,22 @@ pdf2doc input.pdf --ocr force           # OCR every page (needs Tesseract)
 pdf2doc input.pdf --lang amh            # OCR in Amharic (default: eng)
 pdf2doc input.pdf --workers 4           # convert pages in 4 processes
 pdf2doc input.pdf --engine pdf2docx     # use the pdf2docx engine (see below)
+pdf2doc input.pdf --quiet               # only errors and the final summary
+pdf2doc input.pdf --verbose             # announce each file, show elapsed time
 ```
 
 If a font used in the PDF isn't installed, Word substitutes a similar one, so
 lines may wrap a little differently.
+
+While converting, a progress bar for the current file (and, with several
+PDFs, one for the batch) appears on standard error when it is a terminal; it
+is left out otherwise, such as when the output is redirected to a file or a
+pipe, so nothing stray ends up in it. `--quiet` turns it off too, along with
+the per-file "Converted ..." line; errors and, for several PDFs, the final
+"Done: ..." line are still printed. `--verbose` instead adds a line before
+each file naming it and its page count, and the time it took after. Output is
+in color when standard output or standard error is a terminal, unless the
+`NO_COLOR` environment variable is set (see [no-color.org](https://no-color.org/)).
 
 ### Many PDFs at once
 
