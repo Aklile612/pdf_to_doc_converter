@@ -89,11 +89,41 @@ class LayoutConfig:
     column_min_width: float = 12.0
     """Narrowest column (x font size). Narrower runs of text beside each other,
     such as dates beside job titles, are tab-separated text on shared lines."""
+    column_max_split: float = 0.5
+    """Largest share of a column's lines that may be split into pieces, such as
+    the rows of a table inside it. A column split on more of its lines is a
+    column only beside one of running text; otherwise it is part of a wide
+    table."""
     column_edge_gap: float = 0.75
     """A line at the top or bottom of a column, with no other column beside it,
     that is further than this (x font size) from the rest of its column but
     no further from the text just above or below the columns, belongs to that
     text."""
+
+    # Tables without borders
+    table_min_rows: int = 3
+    """Fewest lines with text in two or more columns that make a table."""
+    table_min_columns: int = 3
+    """Fewest columns a table without borders needs. Two columns of aligned text,
+    such as titles with dates or labels with values, stay tab-aligned lines."""
+    table_min_column_rows: int = 2
+    """Fewest lines each column of a table without borders has words or numbers
+    in."""
+    table_min_column_width: float = 0.5
+    """Narrowest column (x font size) of a table without borders. Narrower ones
+    are marks, such as the edges of a scanned box read as "|"."""
+    table_min_shared: float = 0.5
+    """A table's columns have text in another column too on more than this
+    share of their lines. A column whose lines mostly stand alone is running
+    text beside the table, such as the next column of a page."""
+    table_column_gap: float = 1.0
+    """Narrowest gap (x font size), kept clear on every line, that separates two
+    columns of a table without borders."""
+    table_max_row_gap: float = 2.5
+    """Lines further apart than this (x font size) belong to different tables."""
+    table_cell_slack: float = 1.0
+    """Points added to the right of each column of a table without borders, so
+    rounding in Word cannot wrap its widest line."""
 
     # Pagination
     max_bottom_margin: float = 72.0
