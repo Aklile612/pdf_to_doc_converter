@@ -94,6 +94,7 @@ PDF page ──extract──► PageContent ──analyze──► PageLayout �
 | `layout/extract/metadata.py` | Title, author, and dates from the PDF's metadata. |
 | `layout/analyze/rows.py` | Spans → visual lines (rows) → horizontally separated segments; bullets. |
 | `layout/analyze/paragraphs.py` | Rows → paragraphs; alignment, indents, tab stops, line pitch. |
+| `layout/analyze/borderless.py` | Tables without borders: lines whose text falls into the same three or more columns, told apart from lists and tab-aligned lines. |
 | `layout/analyze/columns.py` | Side-by-side columns: finds the gutters between them and gives each column its own lines, pictures, and rules. |
 | `layout/analyze/floats.py` | Pictures with text beside them → floating, anchored to the first line beside them. |
 | `layout/analyze/rules.py` | Rules → paragraph bottom borders or standalone rule blocks. |
@@ -102,8 +103,8 @@ PDF page ──extract──► PageContent ──analyze──► PageLayout �
 | `layout/analyze/pagination.py` | Page extents, bottom margin, hard breaks, joining split paragraphs. |
 | `layout/render/document.py` | Document defaults, fonts, page geometry, properties, reproducible save. |
 | `layout/render/text.py` | Paragraphs, runs, and hyperlinks. |
-| `layout/render/table.py` | Bordered tables, and columns as a one-row table without borders. |
-| `layout/render/spacer.py` | Empty paragraphs that hold the space above a table, and keep Word from joining two tables. |
+| `layout/render/table.py` | Tables with or without borders, and columns as a one-row table without borders. |
+| `layout/render/spacer.py` | Empty paragraphs that hold the space above a table, keep Word from joining two tables, and end a cell that ends with a table. |
 | `layout/render/graphics.py` | Pictures (inline, or floating at their PDF position) and standalone rules. |
 | `layout/render/rotated.py` | Rotated and vertical text, in a one-cell table with a text direction. |
 | `layout/render/oxml.py` | WordprocessingML that python-docx has no API for. |
