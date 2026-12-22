@@ -1,8 +1,3 @@
-"""End-to-end OCR: a scanned, image-only PDF becomes a .docx with real,
-selectable text. Recognition is mocked so these run without the Tesseract
-engine; test_ocr_reads_a_real_scanned_page runs the actual engine when it is
-installed (as CI installs it)."""
-
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -493,7 +488,8 @@ def test_searchable_scan_crops_only_isolated_raster_art(tmp_path, monkeypatch, a
     convert(pdf, str(output), ocr=ocr)
     assert "Printed text remains editable after conversion." in _text(output)
     assert "Text by the figure" in _text(output)
-    count = len(Document(output).inline_shapes)
+    # The figure has text beside it, so it may float rather than sit in line.
+    count = len(Document(output).element.body.xpath(".//w:drawing"))
     if art in {"color", "grayscale"}:
         assert count == len(extracted.pictures) == 1
         picture = extracted.pictures[0]

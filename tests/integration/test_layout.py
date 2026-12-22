@@ -207,3 +207,60 @@ def test_pages_of_different_sizes_get_their_own_section_and_margins(tmp_path):
     ]
     geometry = [(round(s.page_width.pt), round(s.left_margin.pt)) for s in converted.sections]
     assert geometry == [(small_width, 20), (612, LEFT)]
+
+
+def _opening_line() -> str:
+    """The first line of the paragraph that starts above the picture."""
+    return wrap(" ".join([LOREM] * 2), RIGHT - (LEFT + 152))[0]
+
+
+def _picture_page(tmp_path, first_line_above: bool = False) -> str:
+    """A picture at the left with lines of text beside it. With
+    first_line_above, the paragraph starts on a line above the picture."""
+    column = LEFT + 182
+    text = " ".join([LOREM] * 2)
+    opening = [_opening_line()] if first_line_above else []
+    if opening:
+        text = text[len(opening[0]) :].strip()
+    lines = wrap(text, RIGHT - column)[:8]
+
+    def draw(page, _):
+        image = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 170, 120), False)
+        image.clear_with(120)
+        page.insert_image(pymupdf.Rect(LEFT, 110, LEFT + 170, 230), pixmap=image)
+        for line in opening:
+            page.insert_text((column - 30, 122 - PITCH), line, fontsize=SIZE)
+        for i, line in enumerate(lines):
+            page.insert_text((column, 122 + i * PITCH), line, fontsize=SIZE)
+
+    return build_pdf(tmp_path, draw)
+
+
+def test_picture_with_text_beside_it_floats_at_its_pdf_position(tmp_path):
+    document = _convert(_picture_page(tmp_path), tmp_path)
+
+    (anchor,) = document.element.body.xpath(".//wp:anchor")
+    assert not document.inline_shapes
+    position = {
+        axis: int(anchor.find(f"{qn(f'wp:{axis}')}/{qn('wp:posOffset')}").text) / 12700
+        for axis in ("positionH", "positionV")
+    }
+    assert position == {"positionH": pytest.approx(LEFT), "positionV": pytest.approx(110)}
+    assert anchor.find(f"{qn('wp:positionH')}").get("relativeFrom") == "page"
+    assert anchor.find(qn("wp:wrapSquare")) is not None
+    assert int(anchor.get("distR")) / 12700 == pytest.approx(12, abs=0.5)
+
+    paragraphs = document.paragraphs
+    assert all(p.text.strip() for p in paragraphs)  # no paragraph holds only the picture
+    assert paragraphs[0].paragraph_format.left_indent.pt == pytest.approx(182, abs=0.5)
+
+
+def test_floating_picture_is_anchored_on_the_first_line_beside_it(tmp_path):
+    document = _convert(_picture_page(tmp_path, first_line_above=True), tmp_path)
+
+    (paragraph,) = _paragraphs(document)
+    runs = paragraph._p.xpath("./w:r")
+    anchored = [i for i, run in enumerate(runs) if run.xpath(".//wp:anchor")]
+    assert anchored and anchored[0] > 0
+    before = "".join(text for run in runs[: anchored[0]] for text in run.xpath(".//w:t/text()"))
+    assert before.strip() == _opening_line()

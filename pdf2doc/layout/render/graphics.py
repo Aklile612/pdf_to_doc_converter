@@ -8,8 +8,8 @@ from docx.enum.text import WD_LINE_SPACING
 from docx.image.exceptions import UnrecognizedImageError
 from docx.shared import Pt
 
-from pdf2doc.layout.model import RULE_LINE, PictureBlock, RuleBlock
-from pdf2doc.layout.render.oxml import bottom_border
+from pdf2doc.layout.model import RULE_LINE, FloatingPicture, PictureBlock, RuleBlock
+from pdf2doc.layout.render.oxml import anchored, bottom_border
 
 
 def render_picture(document, block: PictureBlock) -> None:
@@ -30,6 +30,21 @@ def render_picture(document, block: PictureBlock) -> None:
         )
     except UnrecognizedImageError:
         return
+
+
+def render_floating(paragraph, floating: FloatingPicture) -> None:
+    """Add floating's picture to paragraph, at its PDF position on the page."""
+    picture = floating.picture
+    try:
+        inline = paragraph.part.new_pic_inline(
+            BytesIO(picture.data),
+            width=Pt(picture.x1 - picture.x0),
+            height=Pt(picture.y1 - picture.y0),
+        )
+    except UnrecognizedImageError:
+        return
+    anchor = anchored(inline, picture.x0, picture.y0, floating.gap_left, floating.gap_right)
+    paragraph.add_run()._r.add_drawing(anchor)
 
 
 def render_rule(document, block: RuleBlock) -> None:

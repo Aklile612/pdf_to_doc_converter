@@ -82,6 +82,18 @@ class Picture:
 
 
 @dataclass
+class FloatingPicture:
+    """A picture with text beside it, placed at its PDF position so the text
+    wraps around it instead of moving below it."""
+
+    picture: Picture
+    gap_left: float = 0.0
+    """Space kept free between the picture and text on its left."""
+    gap_right: float = 0.0
+    """Space kept free between the picture and text on its right."""
+
+
+@dataclass
 class TableCell:
     """One (possibly merged) cell of a bordered table."""
 
@@ -179,6 +191,9 @@ class Row:
     baseline: float
     size: float
     bullet: Span | None = None
+    floats: list[FloatingPicture] = field(default_factory=list)
+    """Pictures anchored where this row starts: the row is the first line of
+    text beside them."""
 
     @property
     def x0(self) -> float:

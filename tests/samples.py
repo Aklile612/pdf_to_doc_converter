@@ -125,6 +125,26 @@ def rotated(directory: Path) -> str:
     return build_pdf(directory, draw, name="rotated.pdf")
 
 
+def figure(directory: Path) -> str:
+    """A title, a picture with wrapped text beside it, and a full-width
+    paragraph below the picture."""
+    picture = pymupdf.Rect(LEFT, 110, LEFT + 170, 290)
+    column = picture.x1 + 12
+    beside = wrap(" ".join([LOREM] * 3), RIGHT - column)[:13]
+
+    def draw(page: pymupdf.Page, _: int) -> None:
+        page.insert_text((LEFT, 90), "Figures in the flow", fontname="hebo", fontsize=16)
+        image = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 170, 180), False)
+        image.clear_with(120)
+        page.insert_image(picture, pixmap=image)
+        for i, line in enumerate(beside):
+            page.insert_text((column, 122 + i * 14), line, fontsize=11)
+        for i, line in enumerate(wrap(LOREM, RIGHT - LEFT)):
+            page.insert_text((LEFT, 320 + i * 14), line, fontsize=11)
+
+    return build_pdf(directory, draw, name="figure.pdf")
+
+
 def multipage(directory: Path) -> str:
     """A paragraph that runs over a full page onto the next, then a page that
     ends early, then a short final page."""
@@ -144,6 +164,7 @@ def multipage(directory: Path) -> str:
 
 SAMPLES: dict[str, Callable[[Path], str]] = {
     "article": article,
+    "figure": figure,
     "multipage": multipage,
     "resume": resume,
     "rotated": rotated,

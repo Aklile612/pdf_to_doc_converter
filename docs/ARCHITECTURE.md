@@ -94,6 +94,7 @@ PDF page ──extract──► PageContent ──analyze──► PageLayout �
 | `layout/extract/metadata.py` | Title, author, and dates from the PDF's metadata. |
 | `layout/analyze/rows.py` | Spans → visual lines (rows) → horizontally separated segments; bullets. |
 | `layout/analyze/paragraphs.py` | Rows → paragraphs; alignment, indents, tab stops, line pitch. |
+| `layout/analyze/floats.py` | Pictures with text beside them → floating, anchored to the first line beside them. |
 | `layout/analyze/rules.py` | Rules → paragraph bottom borders or standalone rule blocks. |
 | `layout/analyze/tables.py` | Paragraphs inside each table cell. |
 | `layout/analyze/spacing.py` | Space-before for each block, so it lands at its PDF position. |
@@ -101,7 +102,7 @@ PDF page ──extract──► PageContent ──analyze──► PageLayout �
 | `layout/render/document.py` | Document defaults, fonts, page geometry, properties, reproducible save. |
 | `layout/render/text.py` | Paragraphs, runs, and hyperlinks. |
 | `layout/render/table.py` | Tables. |
-| `layout/render/graphics.py` | Pictures and standalone rules. |
+| `layout/render/graphics.py` | Pictures (inline, or floating at their PDF position) and standalone rules. |
 | `layout/render/rotated.py` | Rotated and vertical text, in a one-cell table with a text direction. |
 | `layout/render/oxml.py` | WordprocessingML that python-docx has no API for. |
 

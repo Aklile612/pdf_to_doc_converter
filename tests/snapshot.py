@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from docx import Document
 from docx.oxml.ns import qn
+from docx.shared import Emu
 from docx.table import Table
 from docx.text.hyperlink import Hyperlink
 from docx.text.paragraph import Paragraph
@@ -74,8 +75,9 @@ def _paragraph(paragraph: Paragraph, indent: str) -> list[str]:
 
 
 def _run(run: Run) -> str:
-    if run._r.find(qn("w:drawing")) is not None:
-        return "[picture]"
+    drawing = run._r.find(qn("w:drawing"))
+    if drawing is not None:
+        return _picture(drawing)
     font = run.font
     attributes = [repr(run.text)]
     for name in ("bold", "italic", "underline", "superscript"):
@@ -88,6 +90,18 @@ def _run(run: Run) -> str:
     if font.color is not None and font.color.rgb is not None:
         attributes.append(f"color={font.color.rgb}")
     return " ".join(attributes)
+
+
+def _picture(drawing) -> str:
+    anchor = drawing.find(qn("wp:anchor"))
+    if anchor is None:
+        return "[picture]"
+    x, y = (
+        _pt(Emu(int(anchor.find(f"{qn(f'wp:{axis}')}/{qn('wp:posOffset')}").text)))
+        for axis in ("positionH", "positionV")
+    )
+    gaps = (_pt(Emu(int(anchor.get(side)))) for side in ("distL", "distR"))
+    return f"[floating picture at {x},{y} wrap L{next(gaps)} R{next(gaps)}]"
 
 
 def _bottom_border(paragraph: Paragraph) -> str | None:

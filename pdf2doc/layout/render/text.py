@@ -12,7 +12,8 @@ from docx.oxml.ns import qn
 from docx.shared import Pt, RGBColor
 
 from pdf2doc.layout.config import LayoutConfig
-from pdf2doc.layout.model import BodyFont, Paragraph, Row, Span
+from pdf2doc.layout.model import BodyFont, FloatingPicture, Paragraph, Row, Span
+from pdf2doc.layout.render.graphics import render_floating
 from pdf2doc.layout.render.oxml import (
     bottom_border,
     character_spacing,
@@ -82,20 +83,28 @@ def render_runs(paragraph, spans: list[Span], body: BodyFont) -> None:
 
 
 def _write_text(paragraph, rows: list[Row], body: BodyFont, config: LayoutConfig) -> None:
-    pieces = list(_pieces(rows, body, config))
-    for link, group in groupby(pieces, key=lambda piece: piece[2]):
-        target = _hyperlink(paragraph, link) if link else None
-        for style, runs in groupby(group, key=lambda piece: piece[1]):
-            _add_run(paragraph, "".join(text for text, _, _ in runs), style, body, target)
+    pieces = _pieces(rows, body, config)
+    for floating, items in groupby(pieces, key=lambda piece: isinstance(piece, FloatingPicture)):
+        if floating:
+            for picture in items:
+                render_floating(paragraph, picture)
+            continue
+        for link, group in groupby(items, key=lambda piece: piece[2]):
+            target = _hyperlink(paragraph, link) if link else None
+            for style, runs in groupby(group, key=lambda piece: piece[1]):
+                _add_run(paragraph, "".join(text for text, _, _ in runs), style, body, target)
 
 
 def _pieces(rows: list[Row], body: BodyFont, config: LayoutConfig):
     """Yield (text, style, link) for every piece of text, including the spaces
-    and tabs that the PDF expressed only as gaps between spans."""
+    and tabs that the PDF expressed only as gaps between spans. A row's floating
+    pictures come just before its first text, so each is anchored on the line
+    beside it."""
     previous: Span | None = None
     emitted = ""
     for row_index, row in enumerate(rows):
         families = _row_families(row, body)
+        floats = row.floats
         for seg_index, segment in enumerate(row.segments):
             for span_index, span in enumerate(segment.spans):
                 text = span.text
@@ -119,8 +128,11 @@ def _pieces(rows: list[Row], body: BodyFont, config: LayoutConfig):
                     link = previous.link if previous.link == span.link else None
                     yield separator, _style(previous, family), link
 
+                yield from floats
+                floats = []
                 yield text, _style(span, families[id(span)]), span.link
                 previous, emitted = span, text
+        yield from floats
 
 
 def _row_families(row: Row, body: BodyFont) -> dict[int, str]:
