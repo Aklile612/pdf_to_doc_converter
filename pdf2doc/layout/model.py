@@ -318,7 +318,37 @@ class RotatedTextBlock:
         return self.line.y1 - self.line.y0
 
 
-Block = Paragraph | TableBlock | PictureBlock | RuleBlock | RotatedTextBlock
+@dataclass
+class Column:
+    """One column of a ColumnsBlock, between x0 and x1 on the page."""
+
+    x0: float
+    x1: float
+    blocks: list[Block]
+
+
+@dataclass
+class ColumnsBlock:
+    """Text set in side-by-side columns, from y0 down to y1. Each column is
+    read to its end before the next one, and keeps its place beside the
+    others."""
+
+    columns: list[Column]
+    y0: float
+    y1: float
+    space_before: float = 0.0
+    page_break_before: bool = False
+
+    @property
+    def top(self) -> float:
+        return self.y0
+
+    @property
+    def height(self) -> float:
+        return self.y1 - self.y0
+
+
+Block = Paragraph | TableBlock | PictureBlock | RuleBlock | RotatedTextBlock | ColumnsBlock
 
 
 @dataclass

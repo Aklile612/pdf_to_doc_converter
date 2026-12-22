@@ -8,6 +8,10 @@ include breaking changes.
 ## [Unreleased]
 
 ### Added
+- Pages set in side-by-side columns keep them: each column is read to its end
+  before the next and stays beside the others, as a cell of a table without
+  borders, instead of the columns' lines being mixed or joined by tabs. A
+  scanned page counts too, even when slightly skewed.
 - Pictures with text beside them float at their PDF position, with the text
   wrapping square around them, instead of taking their own lines and pushing
   that text below them (and sometimes onto the next page). A picture with text
@@ -66,6 +70,8 @@ include breaking changes.
   has no clean crop.
 
 ### Changed
+- Two tables that follow each other directly get an empty 1-point paragraph
+  between them, so Word keeps them apart instead of joining them into one.
 - An engine's `convert` returns `PageCounts` (pages converted, pages read by
   OCR) instead of a number.
 - Pages of different sizes become separate Word sections, each with its own

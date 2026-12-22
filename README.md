@@ -266,8 +266,11 @@ The recognized text keeps the scan's layout:
 
 The layout engine is new. It does not yet handle:
 
-- **Multi-column pages**: side-by-side columns come out as tab-separated
-  lines, not Word columns.
+- **Multi-column pages**: columns are read one after another and kept side by
+  side, as cells of a table without borders, not as Word section columns, so
+  text does not flow from one column into the next while you edit. Columns end
+  where a table or rotated text starts, even one inside a column, and pictures
+  inside a column stay in line, not floated.
 - **Tables without borders**: only tables with drawn borders become Word
   tables.
 - **Text boxes and pictures under text**: a picture with text beside it

@@ -264,3 +264,41 @@ def test_floating_picture_is_anchored_on_the_first_line_beside_it(tmp_path):
     assert anchored and anchored[0] > 0
     before = "".join(text for run in runs[: anchored[0]] for text in run.xpath(".//w:t/text()"))
     assert before.strip() == _opening_line()
+
+
+def test_two_column_page_reads_each_column_in_turn_side_by_side(tmp_path):
+    gutter = 18
+    width = (RIGHT - LEFT - gutter) / 2
+    lines = wrap(" ".join([LOREM] * 4), width)
+    left, right = lines[:12], lines[12:24]
+    heading = "Two columns"
+    (closing,) = wrap(LOREM, RIGHT - LEFT)[:1]
+
+    def draw(page, _):
+        x = (612 - text_width(heading, "hebo", 16)) / 2
+        page.insert_text((x, 90), heading, fontname="hebo", fontsize=16)
+        for i, line in enumerate(left):
+            page.insert_text((LEFT, 120 + i * PITCH), line, fontsize=SIZE)
+        for i, line in enumerate(right):
+            page.insert_text((RIGHT - width, 125 + i * PITCH), line, fontsize=SIZE)
+        page.insert_text((LEFT, 320), closing, fontsize=SIZE)
+
+    document = _convert(build_pdf(tmp_path, draw), tmp_path)
+
+    content = [
+        child.tag
+        for child in document.element.body
+        if child.tag == qn("w:tbl") or "".join(child.itertext()).strip()
+    ]
+    assert content == [qn("w:p"), qn("w:tbl"), qn("w:p")]
+    (table,) = document.tables
+    assert table.style is None or table.style.name != "Table Grid"
+    margins = table._tbl.tblPr.find(qn("w:tblCellMar"))
+    assert [side.get(qn("w:w")) for side in margins] == ["0", "0"]
+    cells = table.rows[0].cells
+    assert [" ".join(p.text for p in cell.paragraphs) for cell in cells] == [
+        " ".join(left),
+        " ".join(right),
+    ]
+    assert cells[0].width.pt == pytest.approx(width + gutter / 2, abs=3.0)
+    assert [p.text for p in _paragraphs(document)] == [heading, closing]

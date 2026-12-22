@@ -83,6 +83,27 @@ def article(directory: Path) -> str:
     return build_pdf(directory, draw, name="article.pdf")
 
 
+def columns(directory: Path) -> str:
+    """A centred title over two columns of wrapped text whose lines are not
+    level with each other, then a paragraph across the page."""
+    gutter = 18
+    width = (RIGHT - LEFT - gutter) / 2
+    lines = wrap(" ".join([LOREM] * 6), width, size=10)
+
+    def draw(page: pymupdf.Page, _: int) -> None:
+        title = "Two Columns"
+        x = (LEFT + RIGHT - text_width(title, "hebo", 16)) / 2
+        page.insert_text((x, 90), title, fontname="hebo", fontsize=16)
+        for i, line in enumerate(lines[:14]):
+            page.insert_text((LEFT, 120 + i * 13), line, fontsize=10)
+        for i, line in enumerate(lines[14:26]):
+            page.insert_text((RIGHT - width, 124 + i * 13), line, fontsize=10)
+        for i, line in enumerate(wrap(LOREM, RIGHT - LEFT, size=10)):
+            page.insert_text((LEFT, 330 + i * 13), line, fontsize=10)
+
+    return build_pdf(directory, draw, name="columns.pdf")
+
+
 def table(directory: Path) -> str:
     """A heading followed by a bordered table with a bold header row."""
     xs, ys = (LEFT, 220, 380, RIGHT), (120, 145, 170, 195)
@@ -164,6 +185,7 @@ def multipage(directory: Path) -> str:
 
 SAMPLES: dict[str, Callable[[Path], str]] = {
     "article": article,
+    "columns": columns,
     "figure": figure,
     "multipage": multipage,
     "resume": resume,

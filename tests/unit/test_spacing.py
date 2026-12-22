@@ -6,7 +6,7 @@ from pdf2doc.layout.analyze.paragraphs import build_paragraphs
 from pdf2doc.layout.analyze.rows import build_rows
 from pdf2doc.layout.analyze.spacing import assign_spacing, first_line_height
 from pdf2doc.layout.config import DEFAULT_CONFIG
-from pdf2doc.layout.model import DEFAULT_PITCH, DESCENT
+from pdf2doc.layout.model import DEFAULT_PITCH, DESCENT, Column, ColumnsBlock
 from tests.factories import span
 
 
@@ -38,3 +38,22 @@ def test_first_line_height_of_a_paragraph_is_its_line_pitch():
     (paragraph,) = _single_lines(100)
 
     assert first_line_height(paragraph) == pytest.approx(DEFAULT_PITCH * 10)
+
+
+def test_assign_spacing_returns_where_the_last_block_ends():
+    first, second = _single_lines(100, 150)
+
+    end = assign_spacing([first, second], top=first.top)
+
+    assert end == pytest.approx(second.top + second.height)
+
+
+def test_first_line_height_of_columns_is_their_lowest_first_line():
+    (higher,) = _single_lines(100)
+    (lower,) = _single_lines(130)
+    lower.line_pitch = 20.0
+    assign_spacing([higher], top=higher.top)
+    assign_spacing([lower], top=higher.top)
+    columns = ColumnsBlock([Column(72, 300, [higher]), Column(300, 540, [lower])], higher.top, 200)
+
+    assert first_line_height(columns) == pytest.approx(lower.top - higher.top + 20.0)
