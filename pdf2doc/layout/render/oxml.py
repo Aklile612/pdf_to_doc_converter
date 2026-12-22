@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from docx.oxml import OxmlElement
-from docx.oxml.ns import qn
+from docx.oxml import OxmlElement, parse_xml
+from docx.oxml.ns import nsdecls, qn
+from docx.shared import Pt
 
 from pdf2doc.layout.model import Rule
 
@@ -68,6 +69,29 @@ def set_table_indent(table, indent: float) -> None:
     element.set(qn("w:w"), str(round(indent * 20)))
     element.set(qn("w:type"), "dxa")
     table._tbl.tblPr.insert_element_before(element, *_TBLPR_AFTER_INDENT)
+
+
+def anchored(inline, x: float, y: float, gap_left: float, gap_right: float):
+    """Turn inline (a picture's wp:inline) into a wp:anchor placed x, y points
+    from the page's top-left corner, with text wrapping square around it and
+    kept gap_left and gap_right points away from its sides."""
+    shape_id = inline.docPr.get("id")
+    anchor = parse_xml(
+        f'<wp:anchor {nsdecls("wp")} distT="0" distB="0" distL="{Pt(gap_left)}"'
+        f' distR="{Pt(gap_right)}" simplePos="0" relativeHeight="{shape_id}" behindDoc="0"'
+        ' locked="0" layoutInCell="1" allowOverlap="1">'
+        '<wp:simplePos x="0" y="0"/>'
+        f'<wp:positionH relativeFrom="page"><wp:posOffset>{Pt(x)}</wp:posOffset></wp:positionH>'
+        f'<wp:positionV relativeFrom="page"><wp:posOffset>{Pt(y)}</wp:posOffset></wp:positionV>'
+        '<wp:effectExtent l="0" t="0" r="0" b="0"/>'
+        '<wp:wrapSquare wrapText="bothSides"/>'
+        "</wp:anchor>"
+    )
+    # wp:extent comes after the positions; docPr, the frame properties and the
+    # graphic after the wrapping, as the schema orders them.
+    anchor.insert(3, inline.extent)
+    anchor.extend(list(inline))
+    return anchor
 
 
 def half_point(size: float) -> float:
