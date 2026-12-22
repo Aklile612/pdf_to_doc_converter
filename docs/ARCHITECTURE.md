@@ -23,7 +23,8 @@ engines/ registry ──► the selected Engine
 
 - **`cli.py`** parses arguments, converts each planned PDF with `api.convert`,
   and prints results. It carries on after a PDF fails and contains no conversion
-  logic.
+  logic. It shows progress with `on_progress` (see below) and colors output
+  itself; neither is part of the conversion.
 - **`batch.py`** turns the files and folders on the command line into a list of
   PDFs, each with its output path or the reason it cannot be converted. It checks
   paths with `validation.py` and never opens a PDF.
@@ -38,8 +39,9 @@ engines/ registry ──► the selected Engine
 - **`engines/`** maps engine names to implementations of the `Engine`
   protocol in `engines/base.py`. An engine receives one `ConversionJob`
   holding the open document, the page indexes, the output, the original
-  source and password, the `LayoutConfig`, and the worker-process count. The
-  CLI's `--engine` choices come from this registry.
+  source and password, the `LayoutConfig`, the worker-process count, and an
+  `on_progress` callback. The CLI's `--engine` choices come from this
+  registry.
 - **`layout/`** is the default engine: pdf2doc's own layout reconstruction.
   Most contributions land here.
 
