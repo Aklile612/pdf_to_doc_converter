@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from typing import BinaryIO, TypeAlias
 
@@ -63,6 +63,7 @@ def convert(
     lang: str | None = None,
     workers: int = 1,
     config: LayoutConfig = DEFAULT_CONFIG,
+    on_progress: Callable[[int, int], None] | None = None,
 ) -> ConversionResult:
     """Convert a PDF to a Word (.docx) document.
 
@@ -90,6 +91,9 @@ def convert(
     larger value speeds up long documents and gives identical output. In a
     script, call convert with workers above 1 from inside an
     `if __name__ == "__main__":` block, as Python's multiprocessing requires.
+
+    on_progress, if given, is called as pages are extracted, with how many of
+    the selected pages are done and the total; only the layout engine calls it.
 
     Raises ConversionError if the PDF cannot be opened or converted, the
     password is missing or wrong, the pages are out of range, the engine is
@@ -121,6 +125,7 @@ def convert(
             config=config,
             ocr=ocr_mode,
             workers=workers,
+            on_progress=on_progress,
         )
         counts = selected.convert(job)
     except ConversionError:
