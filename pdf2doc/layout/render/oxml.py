@@ -28,6 +28,7 @@ _TBLPR_AFTER_INDENT = (
     "w:tblBorders", "w:shd", "w:tblLayout", "w:tblCellMar", "w:tblLook", "w:tblCaption",
     "w:tblDescription", "w:tblPrChange",
 )  # fmt: skip
+_TBLPR_AFTER_CELL_MARGINS = _TBLPR_AFTER_INDENT[_TBLPR_AFTER_INDENT.index("w:tblLook") :]
 
 
 def bottom_border(paragraph, rule: Rule, space: float) -> None:
@@ -69,6 +70,17 @@ def set_table_indent(table, indent: float) -> None:
     element.set(qn("w:w"), str(round(indent * 20)))
     element.set(qn("w:type"), "dxa")
     table._tbl.tblPr.insert_element_before(element, *_TBLPR_AFTER_INDENT)
+
+
+def remove_cell_margins(table) -> None:
+    """Let cell text run from edge to edge, so it sits where the cell is."""
+    margins = OxmlElement("w:tblCellMar")
+    for side in ("w:left", "w:right"):
+        element = OxmlElement(side)
+        element.set(qn("w:w"), "0")
+        element.set(qn("w:type"), "dxa")
+        margins.append(element)
+    table._tbl.tblPr.insert_element_before(margins, *_TBLPR_AFTER_CELL_MARGINS)
 
 
 def anchored(inline, x: float, y: float, gap_left: float, gap_right: float):
