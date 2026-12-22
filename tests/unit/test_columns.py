@@ -121,6 +121,51 @@ def test_two_lines_side_by_side_are_not_columns():
     assert split.regions == []
 
 
+def _table(x, first, count, pitch=14.0):
+    """Lines of three pieces each, the rows of a table 228 points wide."""
+    spans = []
+    for i in range(count):
+        y = first + i * pitch
+        spans += [span(f"Row {i}", x, y), span(f"{i},204", x + 150, y), span(f"{i}80", x + 200, y)]
+    return spans
+
+
+def test_wide_table_whose_columns_pair_into_two_halves_is_not_columns():
+    left = _table(LEFT, 120, 5)
+    right = [span(f"{i},330", GUTTER[1] + 150 * k, 120 + i * 14) for i in range(5) for k in (0, 1)]
+
+    split = _split(*left, *right)
+
+    assert split.regions == []
+    assert len(split.rows) == 5
+
+
+def test_table_beside_short_pieces_such_as_dates_is_not_columns():
+    rows = []
+    for i in range(4):
+        y = 120 + i * 14
+        rows += [span(f"Row {i}", LEFT, y), span(f"{i},204", LEFT + 150, y)]
+        rows += [span(f"{i},330", GUTTER[1], y), span(f"{i},450", GUTTER[1] + 150, y)]
+    for i in range(4):
+        y = 190 + i * 14
+        rows += [span(f"Point {i}", LEFT, y), span("London", LEFT + 150, y)]
+        rows += [span("2020 - 2024", RIGHT - 55, y, x1=RIGHT)]
+
+    split = _split(*rows)
+
+    assert split.regions == []
+    assert len(split.rows) == 8
+
+
+def test_table_beside_a_column_of_running_text_is_in_its_own_column():
+    split = _split(*_table(LEFT, 120, 4), *_column("right", GUTTER[1], 120, 8))
+
+    (region,) = split.regions
+    left, right = region
+    assert [len(row.segments) for row in left.rows] == [3, 3, 3, 3]
+    assert _texts(right) == [f"right {i}" for i in range(8)]
+
+
 def test_picture_inside_a_column_belongs_to_it():
     picture = Picture(LEFT, 170, 280, 230, data=b"")
 
