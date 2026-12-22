@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from typing import BinaryIO
 
 import pymupdf
@@ -42,14 +42,18 @@ def build_docx(
     workers: int = 1,
     source: str | bytes | None = None,
     password: str | None = None,
+    on_progress: Callable[[int, int], None] | None = None,
 ) -> PageCounts:
     """Convert the given pages of document to output (a path or a writable
     binary stream); return the page counts. ocr controls OCR (see OcrMode).
 
     With workers > 1 and source (the PDF's path or bytes) given, the pages are
     extracted in that many worker processes, which speeds up long documents;
-    the output is identical to a single-process run."""
-    contents = extract_contents(document, page_indexes, config, ocr, workers, source, password)
+    the output is identical to a single-process run. on_progress, if given, is
+    called as pages are extracted (see layout.parallel.extract_contents)."""
+    contents = extract_contents(
+        document, page_indexes, config, ocr, workers, source, password, on_progress
+    )
     sections = [_layout_section(run, config) for run in _same_size_runs(contents)]
     setup = DocumentSetup(
         body=_body_font(contents),
