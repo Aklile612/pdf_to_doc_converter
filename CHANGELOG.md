@@ -8,6 +8,12 @@ include breaking changes.
 ## [Unreleased]
 
 ### Added
+- Tables without borders become Word tables without borders, with one row per
+  line and each column aligned as in the PDF. A table is text lined up in three
+  or more columns over three or more lines; bullet and numbered lists, two
+  columns of tab-aligned text, and box edges that a scan reads as "|" stay as
+  they were. A table inside a column of a multi-column page stays in that
+  column, and a wide table is no longer taken for two columns.
 - Pages set in side-by-side columns keep them: each column is read to its end
   before the next and stays beside the others, as a cell of a table without
   borders, instead of the columns' lines being mixed or joined by tabs. A
