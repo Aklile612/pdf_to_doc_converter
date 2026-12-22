@@ -9,6 +9,7 @@ instead.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from statistics import median
 
@@ -165,7 +166,7 @@ def _region(
     above = items[start - 1] if start > 0 else None
     below = items[end] if end < len(items) else None
     columns = _trim_bottom(_trim_top(columns, above, config), below, config)
-    if not all(_is_column(column, config) for column in columns):
+    if not _are_columns(columns, config):
         return None
     return end, columns
 
@@ -198,9 +199,20 @@ def _split(
         for index in range(start, end):
             for part in items[index].parts:
                 columns[sum(part.x0 >= g1 for _, g1 in chosen)].append((index, part))
-        if all(_is_column(column, config) for column in columns):
+        if _are_columns(columns, config):
             return columns
     return None
+
+
+def _are_columns(columns: list[_Column], config: LayoutConfig) -> bool:
+    """Whether every one of columns is wide and long enough. A column split
+    into pieces on most lines holds a table, so it needs a column of running
+    text beside it; otherwise the columns are parts of one wide table."""
+    if not all(_is_column(column, config) for column in columns):
+        return False
+    if not any(_is_split(column, config) for column in columns):
+        return True
+    return any(_is_running_text(column, config) for column in columns)
 
 
 def _is_column(column: _Column, config: LayoutConfig) -> bool:
@@ -209,6 +221,25 @@ def _is_column(column: _Column, config: LayoutConfig) -> bool:
         return False
     width = max(p.x1 for _, p in column) - min(p.x0 for _, p in column)
     return width >= config.column_min_width * _size(column)
+
+
+def _is_split(column: _Column, config: LayoutConfig) -> bool:
+    pieces = Counter(index for index, part in column if part.size is not None)
+    split = sum(count > 1 for count in pieces.values())
+    return split > config.column_max_split * len(pieces)
+
+
+def _is_running_text(column: _Column, config: LayoutConfig) -> bool:
+    """Whether the column's lines are mostly whole and as wide as a column,
+    not short pieces such as dates."""
+    if _is_split(column, config):
+        return False
+    lines: dict[int, list[_Part]] = {}
+    for index, part in column:
+        if part.size is not None:
+            lines.setdefault(index, []).append(part)
+    widths = [max(p.x1 for p in parts) - min(p.x0 for p in parts) for parts in lines.values()]
+    return median(widths) >= config.column_min_width * _size(column)
 
 
 def _size(column: _Column) -> float:
@@ -259,7 +290,7 @@ def _separates(
     if min(p.top for c in below for _, p in c) < max(p.base for c in above for _, p in c):
         return False
     dropped = above if upper else below
-    if all(_is_column(column, config) for column in dropped):
+    if _are_columns(dropped, config):
         return False
     for column, before, after in zip(columns, above, below, strict=True):
         if not (before if upper else after):
