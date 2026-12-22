@@ -14,7 +14,7 @@ which avoids inheriting the parent's open document or OCR runtime threads.
 from __future__ import annotations
 
 import multiprocessing
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor
 
 import pymupdf
@@ -34,17 +34,30 @@ def extract_contents(
     workers: int = 1,
     source: str | bytes | None = None,
     password: str | None = None,
+    on_progress: Callable[[int, int], None] | None = None,
 ) -> list[PageContent]:
     """Extract each of page_indexes to a PageContent, in page order.
 
     With workers > 1 and a source to reopen, the pages are divided among that
     many worker processes; otherwise they are extracted in this process from
     the already-open document. The result is the same either way.
+
+    on_progress, if given, is called with how many pages are done and the
+    total, once before the first page and again as each page (or, with
+    workers > 1, each worker's chunk of pages) finishes.
     """
     indexes = list(page_indexes)
-    if workers <= 1 or source is None or len(indexes) < 2:
-        return [extract_page(document[index], config, ocr) for index in indexes]
-    return _extract_in_processes(indexes, config, ocr, workers, source, password)
+    total = len(indexes)
+    if on_progress:
+        on_progress(0, total)
+    if workers <= 1 or source is None or total < 2:
+        contents = []
+        for done, index in enumerate(indexes, start=1):
+            contents.append(extract_page(document[index], config, ocr))
+            if on_progress:
+                on_progress(done, total)
+        return contents
+    return _extract_in_processes(indexes, config, ocr, workers, source, password, on_progress)
 
 
 def _extract_in_processes(
@@ -54,16 +67,21 @@ def _extract_in_processes(
     workers: int,
     source: str | bytes,
     password: str | None,
+    on_progress: Callable[[int, int], None] | None,
 ) -> list[PageContent]:
     chunks = _chunk(indexes, workers)
     tasks: list[_Task] = [(source, password, chunk, config, ocr) for chunk in chunks]
     context = multiprocessing.get_context("spawn")
     contents: list[PageContent] = []
+    done = 0
     # ProcessPoolExecutor, unlike a bare Pool, raises instead of blocking
     # forever when a worker dies or when a script has no __main__ guard.
     with ProcessPoolExecutor(max_workers=len(tasks), mp_context=context) as pool:
         for chunk_contents in pool.map(_extract_chunk, tasks):
             contents.extend(chunk_contents)
+            done += len(chunk_contents)
+            if on_progress:
+                on_progress(done, len(indexes))
     return contents
 
 
