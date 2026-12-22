@@ -5,7 +5,10 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import time
 from typing import TextIO
+
+from tqdm import tqdm
 
 from pdf2doc import __version__
 from pdf2doc.api import ConversionError, convert
@@ -13,6 +16,10 @@ from pdf2doc.batch import BatchItem, plan_batch
 from pdf2doc.engines import DEFAULT_ENGINE, engine_names, get_engine
 from pdf2doc.layout import OcrMode, check_language
 from pdf2doc.validation import ValidationError, check_overwrite
+
+_RESET = "\x1b[0m"
+_GREEN = "\x1b[32m"
+_RED = "\x1b[31m"
 
 
 def _worker_count(value: str) -> int:
@@ -112,6 +119,19 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_ENGINE,
         help=f"Conversion engine: {engines}.",
     )
+    verbosity = parser.add_mutually_exclusive_group()
+    verbosity.add_argument(
+        "-q",
+        "--quiet",
+        action="store_true",
+        help="Print only errors and, for several PDFs, the final summary. No progress bar.",
+    )
+    verbosity.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        help="Also announce each file before converting it, and show how long it took.",
+    )
     parser.add_argument(
         "--version",
         action="version",
@@ -139,22 +159,44 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"--out-dir is not a folder: '{args.out_dir}'")
 
     items = plan_batch(args.inputs, args.out_dir, args.recursive)
+    bars = not args.quiet and sys.stderr.isatty()
+    out_color = _color_enabled(sys.stdout)
+    err_color = _color_enabled(sys.stderr)
+
+    outer = None
+    if batch and bars and len(items) > 1:
+        outer = tqdm(total=len(items), desc="Files", unit="file", position=0, file=sys.stderr)
+
     failed = 0
     for item in items:
+        position = 1 if outer is not None else 0
+        progress = _Progress(f"'{item.source}'", bars, args.verbose, position=position)
+        started = time.perf_counter()
         try:
-            summary = _convert(item, args)
+            summary = _convert(item, args, progress)
         except (ValidationError, ConversionError, OSError) as exc:
             failed += 1
             name = f"{item.source}: " if batch and item.problem is None else ""
-            _report(f"pdf2doc: {name}{exc}", sys.stderr)
+            _report(f"pdf2doc: {name}{exc}", sys.stderr, _RED, err_color, bars)
         else:
-            _report(summary)
+            if args.verbose:
+                summary += f" ({time.perf_counter() - started:.1f}s)"
+            if not args.quiet:
+                _report(summary, sys.stdout, _GREEN, out_color, bars)
+        finally:
+            progress.close()
+        if outer is not None:
+            outer.update(1)
+    if outer is not None:
+        outer.close()
+
     if batch:
-        _report(f"Done: {len(items) - failed} succeeded, {failed} failed.")
+        line = f"Done: {len(items) - failed} succeeded, {failed} failed."
+        _report(line, sys.stdout, _RED if failed else _GREEN, out_color, bars)
     return 1 if failed else 0
 
 
-def _convert(item: BatchItem, args: argparse.Namespace) -> str:
+def _convert(item: BatchItem, args: argparse.Namespace, progress: _Progress) -> str:
     """Convert one PDF and return a line saying what was done."""
     if item.problem is not None:
         raise ValidationError(item.problem)
@@ -173,6 +215,7 @@ def _convert(item: BatchItem, args: argparse.Namespace) -> str:
         ocr=args.ocr,
         lang=args.lang,
         workers=args.workers,
+        on_progress=progress,
     )
     return (
         f"Converted {result.pages_converted} page(s) to '{result.output_path}': "
@@ -180,13 +223,71 @@ def _convert(item: BatchItem, args: argparse.Namespace) -> str:
     )
 
 
-def _report(message: str, stream: TextIO | None = None) -> None:
-    """Print message at once, escaping what the terminal's encoding cannot show,
-    so that an unusual file name does not stop a batch."""
-    stream = stream or sys.stdout
+class _Progress:
+    """Tracks one PDF's extraction progress: a page bar when bars is set, and a
+    one-line announcement first, when announce is set. Does nothing otherwise;
+    passed to convert() as on_progress either way."""
+
+    def __init__(self, label: str, bars: bool, announce: bool, position: int = 0) -> None:
+        self._label = label
+        self._bars = bars
+        self._announce = announce
+        self._position = position
+        self._started = False
+        self._bar: tqdm | None = None
+
+    def __call__(self, done: int, total: int) -> None:
+        if not self._started:
+            self._started = True
+            if self._announce:
+                _report(
+                    f"Converting {self._label} ({total} page(s))...",
+                    sys.stderr,
+                    bars=self._bars,
+                )
+            if self._bars:
+                self._bar = tqdm(
+                    total=total,
+                    desc=self._label,
+                    unit="page",
+                    leave=False,
+                    position=self._position,
+                    file=sys.stderr,
+                )
+        if self._bar is not None:
+            self._bar.n = done
+            self._bar.refresh()
+
+    def close(self) -> None:
+        if self._bar is not None:
+            self._bar.close()
+
+
+def _color_enabled(stream: TextIO) -> bool:
+    """Whether stream accepts ANSI color: a terminal, and not NO_COLOR
+    (https://no-color.org/)."""
+    return stream.isatty() and "NO_COLOR" not in os.environ
+
+
+def _report(
+    message: str,
+    stream: TextIO,
+    color: str | None = None,
+    colorize: bool = False,
+    bars: bool = False,
+) -> None:
+    """Print message at once, in color when colorize, escaping what the
+    terminal's encoding cannot show, so that an unusual file name does not stop
+    a batch. Written through tqdm when bars, so it does not clash with an
+    active progress bar on the same or another stream."""
+    if colorize and color:
+        message = f"{color}{message}{_RESET}"
     encoding = stream.encoding or "utf-8"
     text = message.encode(encoding, "backslashreplace").decode(encoding)
-    print(text, file=stream, flush=True)
+    if bars:
+        tqdm.write(text, file=stream)
+    else:
+        print(text, file=stream, flush=True)
 
 
 if __name__ == "__main__":
