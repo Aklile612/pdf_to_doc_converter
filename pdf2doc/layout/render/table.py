@@ -1,11 +1,12 @@
-"""Bordered tables, and side-by-side columns laid out as a table without
-borders."""
+"""Tables, with or without borders, and side-by-side columns laid out as a
+table without borders."""
 
 from __future__ import annotations
 
 from itertools import pairwise
 
 from docx.enum.table import WD_ROW_HEIGHT_RULE
+from docx.enum.text import WD_LINE_SPACING
 from docx.shared import Pt
 
 from pdf2doc.layout.config import LayoutConfig
@@ -21,7 +22,7 @@ from pdf2doc.layout.model import (
 from pdf2doc.layout.render.graphics import render_picture, render_rule
 from pdf2doc.layout.render.oxml import cell_text_direction, remove_cell_margins, set_table_indent
 from pdf2doc.layout.render.rotated import CELL_DIRECTION
-from pdf2doc.layout.render.spacer import space_above
+from pdf2doc.layout.render.spacer import ends_with_table, space_above
 from pdf2doc.layout.render.text import render_paragraph, render_runs
 
 
@@ -32,9 +33,14 @@ def render_table(
     space_above(document, block.space_before, block.page_break_before)
     row_count, col_count = len(box.row_edges) - 1, len(box.col_edges) - 1
     table = document.add_table(rows=row_count, cols=col_count)
-    table.style = "Table Grid"
     table.autofit = False
     widths = [Pt(b - a) for a, b in pairwise(box.col_edges)]
+    if block.bordered:
+        table.style = "Table Grid"
+    else:
+        remove_cell_margins(table)
+        for column, width in zip(table.columns, widths, strict=True):
+            column.width = width
     for row_index, row in enumerate(table.rows):
         row.height = Pt(box.row_edges[row_index + 1] - box.row_edges[row_index])
         row.height_rule = WD_ROW_HEIGHT_RULE.AT_LEAST
@@ -57,6 +63,17 @@ def render_table(
             render_paragraph(target, paragraph, body, config)
         if paragraphs and not target.paragraphs[0].text:
             target._tc.remove(target.paragraphs[0]._p)
+        elif not paragraphs and not block.bordered:
+            _fit_empty(target.paragraphs[0], cell.y1 - cell.y0)
+
+
+def _fit_empty(paragraph, height: float) -> None:
+    """Make an empty cell's paragraph exactly as tall as its row, so it
+    cannot make the row taller than in the PDF."""
+    fmt = paragraph.paragraph_format
+    fmt.space_after = Pt(0)
+    fmt.line_spacing = Pt(height)
+    fmt.line_spacing_rule = WD_LINE_SPACING.EXACTLY
 
 
 def render_columns(
@@ -71,12 +88,18 @@ def render_columns(
     remove_cell_margins(table)
     for column, grid, cell in zip(block.columns, table.columns, table.rows[0].cells, strict=True):
         grid.width = cell.width = Pt(column.x1 - column.x0)
+        inside = Margins(left=column.x0, right=0.0, top=0.0, bottom=0.0)
         for item in column.blocks:
             if isinstance(item, Paragraph):
                 render_paragraph(cell, item, body, config)
+            elif isinstance(item, TableBlock):
+                render_table(cell, item, body, inside, config)
+                cell._tc.remove(cell.paragraphs[-1]._p)  # python-docx adds one after it
             elif isinstance(item, PictureBlock):
                 render_picture(cell, item)
             elif isinstance(item, RuleBlock):
                 render_rule(cell, item)
         if column.blocks:
             cell._tc.remove(cell.paragraphs[0]._p)
+        if ends_with_table(cell):
+            space_above(cell, 0.0, False)  # Word needs a paragraph to end a cell

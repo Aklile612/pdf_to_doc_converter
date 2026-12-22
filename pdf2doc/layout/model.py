@@ -256,6 +256,9 @@ class TableBlock:
     cells: dict[tuple[int, int], list[Paragraph]]
     space_before: float = 0.0
     page_break_before: bool = False
+    bordered: bool = True
+    """False for a table the PDF set out by aligning its text, without
+    drawing a grid."""
 
     @property
     def top(self) -> float:

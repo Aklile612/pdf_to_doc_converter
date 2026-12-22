@@ -1,0 +1,67 @@
+properties title='' author=''
+section 612x792 margins L72 R82 T76.2 B72
+body font Arial 10
+
+P line=16.8
+  'Parts list' bold size=14
+P line=17.1
+TABLE 5x4 widths=['21.6', '144.5', '164.9', '70'] borderless
+  cell 0,0
+    P line=12
+      'Item' bold
+  cell 0,1
+    P indent=48.5 line=12
+      'Description' bold
+  cell 0,2
+    P align=right line=12
+      'Qty' bold
+  cell 0,3
+    P align=right line=12
+      'Price' bold
+  cell 1,0
+    P line=14
+      'A-1'
+  cell 1,1
+    P indent=48.5 line=14
+      'Steel bolt, zinc plated'
+  cell 1,2
+    P align=right line=14
+      '40'
+  cell 1,3
+    P align=right line=14
+      '0.35'
+  cell 2,0
+    P line=14
+  cell 2,1
+    P indent=48.5 line=14
+      'and threaded to M6'
+  cell 2,2
+    P line=14
+  cell 2,3
+    P line=14
+  cell 3,0
+    P line=14
+      'B-7'
+  cell 3,1
+    P indent=48.5 line=14
+      'Washer'
+  cell 3,2
+    P align=right line=14
+      '120'
+  cell 3,3
+    P align=right line=14
+      '0.05'
+  cell 4,0
+    P line=14
+      'C-2'
+  cell 4,1
+    P indent=48.5 line=14
+      'Hex nut'
+  cell 4,2
+    P align=right line=14
+      '80'
+  cell 4,3
+    P align=right line=14
+      '0.12'
+P align=justify before=31 line=13
+  'Layout reconstruction keeps the structure of the source document intact so that the converted file reads naturally, wraps where it should, and remains easy to edit after conversion without fighting stray breaks, tables, or columns.'

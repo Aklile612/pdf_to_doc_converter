@@ -12,8 +12,8 @@ drop-in replacement for [pdf2docx](https://github.com/ArtifexSoftware/pdf2docx)'
 Instead of placing text in floating frames, pdf2doc rebuilds each page as
 normal Word paragraphs. It keeps alignment, indents, tab-aligned columns (such
 as dates on the right), real bullets, line spacing, rules under headings,
-links, bordered tables, and the PDF's page breaks, so the result looks like
-the PDF and is easy to edit.
+links, tables with or without borders, and the PDF's page breaks, so the
+result looks like the PDF and is easy to edit.
 
 > **Status:** early development (0.x). The API may still change before 1.0.
 
@@ -269,10 +269,12 @@ The layout engine is new. It does not yet handle:
 - **Multi-column pages**: columns are read one after another and kept side by
   side, as cells of a table without borders, not as Word section columns, so
   text does not flow from one column into the next while you edit. Columns end
-  where a table or rotated text starts, even one inside a column, and pictures
-  inside a column stay in line, not floated.
-- **Tables without borders**: only tables with drawn borders become Word
-  tables.
+  where a table with borders or rotated text starts, even one inside a column,
+  and pictures inside a column stay in line, not floated.
+- **Tables without borders**: text lined up in three or more columns becomes a
+  Word table without borders, one row per line, so a cell that wraps onto a
+  second line takes two rows. Two columns of aligned text, such as titles with
+  dates, stay tab-aligned lines.
 - **Text boxes and pictures under text**: a picture with text beside it
   floats at its PDF position, and the text wraps around it. A picture with
   text across it, and text boxes, are placed inline, in reading order.
