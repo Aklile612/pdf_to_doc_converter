@@ -8,6 +8,15 @@ include breaking changes.
 ## [Unreleased]
 
 ### Added
+- Friendlier command-line output: a progress bar on standard error while a
+  large PDF converts (and, with several PDFs, one for the batch too), left out
+  when it is not a terminal; `--quiet`, which drops the bar and the per-file
+  lines but keeps errors and the final summary; `--verbose`, which announces
+  each file with its page count and adds how long it took; and color (green
+  for success, red for errors and failures), off automatically when the
+  output is not a terminal or `NO_COLOR` is set. `convert()` gained a matching
+  `on_progress` argument, called as pages are extracted; only the layout
+  engine calls it.
 - Convert many PDFs in one command: `pdf2doc` accepts several files and folders,
   `--recursive` includes subfolders, and `--out-dir` sets the output folder. A
   PDF that fails does not stop the others, and the run ends with a count of

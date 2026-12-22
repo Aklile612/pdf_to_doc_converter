@@ -85,3 +85,41 @@ def test_cli_rejects_workers_below_one(valid_pdf, tmp_path):
         main([valid_pdf, "-o", str(tmp_path / "out.docx"), "--workers", "0"])
 
     assert caught.value.code == 2
+
+
+def test_on_progress_reports_single_process_pages_in_order(multi_page_pdf, tmp_path):
+    calls = []
+
+    convert(
+        multi_page_pdf,
+        str(tmp_path / "out.docx"),
+        workers=1,
+        on_progress=lambda *c: calls.append(c),
+    )
+
+    assert calls == [(0, 3), (1, 3), (2, 3), (3, 3)]
+
+
+def test_on_progress_reports_whole_chunks_with_several_workers(long_pdf, tmp_path):
+    calls = []
+
+    convert(long_pdf, str(tmp_path / "out.docx"), workers=4, on_progress=lambda *c: calls.append(c))
+
+    assert calls[0] == (0, 12)
+    assert calls[-1] == (12, 12)
+    assert [done for done, _ in calls] == sorted(done for done, _ in calls)
+    assert sum(1 for done, _ in calls if done) == 4  # one report per worker's chunk
+
+
+def test_pdf2docx_engine_ignores_on_progress(multi_page_pdf, tmp_path):
+    pytest.importorskip("pdf2docx")
+    calls = []
+
+    convert(
+        multi_page_pdf,
+        str(tmp_path / "out.docx"),
+        engine="pdf2docx",
+        on_progress=lambda *c: calls.append(c),
+    )
+
+    assert calls == []
