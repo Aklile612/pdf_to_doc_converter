@@ -1,0 +1,16 @@
+properties title='' author=''
+section 612x792 margins L72 R74.7 T74.2 B72
+body font Arial 10
+
+P align=center line=19.2
+  'Two Columns' bold size=16
+P line=15.8
+TABLE 1x2 widths=['233.8', '231.6'] borderless
+  cell 0,0
+    P line=13
+      'Layout reconstruction keeps the structure of the source document intact so that the converted file reads naturally, wraps where it should, and remains easy to edit after conversion without fighting stray breaks, tables, or columns. Layout reconstruction keeps the structure of the source document intact so that the converted file reads naturally, wraps where it should, and remains easy to edit after conversion without fighting stray breaks, tables, or columns. Layout reconstruction keeps the structure of the source document intact so that the converted file reads naturally, wraps where it should, and remains easy to edit after conversion without fighting stray breaks, tables, or'
+  cell 0,1
+    P indent=9.2 before=4 line=13
+      'columns. Layout reconstruction keeps the structure of the source document intact so that the converted file reads naturally, wraps where it should, and remains easy to edit after conversion without fighting stray breaks, tables, or columns. Layout reconstruction keeps the structure of the source document intact so that the converted file reads naturally, wraps where it should, and remains easy to edit after conversion without fighting stray breaks, tables, or columns. Layout reconstruction keeps the structure of the source document intact so that the converted file reads'
+P before=28 line=13
+  'Layout reconstruction keeps the structure of the source document intact so that the converted file reads naturally, wraps where it should, and remains easy to edit after conversion without fighting stray breaks, tables, or columns.'
