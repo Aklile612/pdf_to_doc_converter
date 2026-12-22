@@ -302,3 +302,74 @@ def test_two_column_page_reads_each_column_in_turn_side_by_side(tmp_path):
     ]
     assert cells[0].width.pt == pytest.approx(width + gutter / 2, abs=3.0)
     assert [p.text for p in _paragraphs(document)] == [heading, closing]
+
+
+def test_table_without_borders_becomes_a_word_table_and_lists_stay_paragraphs(tmp_path):
+    rows = [
+        ("Region", "Q1", "Q2", "Total"),
+        ("North", "1,204", "1,330", "2,534"),
+        ("South", "980", "1,045", "2,025"),
+        ("East", "2,310", "2,288", "4,598"),
+    ]
+    numbers_right = (300, 380, 460)
+
+    def draw(page, _):
+        for i, (name, *numbers) in enumerate(rows):
+            y = 100 + i * PITCH
+            page.insert_text((LEFT, y), name, fontsize=SIZE)
+            for x1, number in zip(numbers_right, numbers, strict=True):
+                page.insert_text((x1 - text_width(number), y), number, fontsize=SIZE)
+        for i in range(3):
+            y = 200 + i * PITCH
+            page.insert_text((LEFT, y), "•", fontsize=SIZE)
+            page.insert_text((LEFT + 14, y), f"Point {i}", fontsize=SIZE)
+            page.insert_text((LEFT + 200, y), "London", fontsize=SIZE)
+            page.insert_text((RIGHT - text_width("2024"), y), "2024", fontsize=SIZE)
+        for i in range(3):
+            y = 280 + i * PITCH
+            page.insert_text((LEFT, y), f"Job title {i}", fontsize=SIZE)
+            page.insert_text((RIGHT - text_width("2020 - 2024"), y), "2020 - 2024", fontsize=SIZE)
+
+    document = _convert(build_pdf(tmp_path, draw), tmp_path)
+
+    (table,) = document.tables
+    assert [[cell.text for cell in row.cells] for row in table.rows] == [list(r) for r in rows]
+    assert table.style is None or table.style.name != "Table Grid"
+    margins = table._tbl.tblPr.find(qn("w:tblCellMar"))
+    assert [side.get(qn("w:w")) for side in margins] == ["0", "0"]
+    numbers = [table.cell(r, 1).paragraphs[0] for r in range(len(rows))]
+    assert {p.alignment for p in numbers} == {WD_PARAGRAPH_ALIGNMENT.RIGHT}
+    assert [p.text for p in _paragraphs(document)] == [
+        *(f"Point {i}\tLondon\t2024" for i in range(3)),
+        *(f"Job title {i}\t2020 - 2024" for i in range(3)),
+    ]
+
+
+def test_table_without_borders_inside_a_column_is_a_table_in_its_cell(tmp_path):
+    gutter = 18
+    width = (RIGHT - LEFT - gutter) / 2
+    lines = wrap(" ".join([LOREM] * 6), width)
+    rows = [("Item", "Qty", "Cost"), ("Bolt", "40", "3.20"), ("Nut", "80", "1.10")]
+
+    def draw(page, _):
+        for i, line in enumerate(lines[:6]):
+            page.insert_text((LEFT, 100 + i * PITCH), line, fontsize=SIZE)
+        for i, (item, *numbers) in enumerate(rows):
+            y = 100 + 7 * PITCH + i * PITCH
+            page.insert_text((LEFT, y), item, fontsize=SIZE)
+            for x1, number in zip((LEFT + 120, LEFT + 200), numbers, strict=True):
+                page.insert_text((x1 - text_width(number), y), number, fontsize=SIZE)
+        for i, line in enumerate(lines[6:22]):
+            page.insert_text((RIGHT - width, 105 + i * PITCH), line, fontsize=SIZE)
+
+    document = _convert(build_pdf(tmp_path, draw), tmp_path)
+
+    (layout,) = document.tables
+    left, right = layout.rows[0].cells
+    (table,) = left.tables
+    assert [[cell.text for cell in row.cells] for row in table.rows] == [list(r) for r in rows]
+    assert [child.tag for child in left._tc][-2:] == [qn("w:tbl"), qn("w:p")]
+    assert left.paragraphs[-1].paragraph_format.line_spacing.pt == 1.0
+    assert " ".join(p.text for p in left.paragraphs).strip() == " ".join(lines[:6])
+    assert " ".join(p.text for p in right.paragraphs) == " ".join(lines[6:22])
+    assert right.tables == []
