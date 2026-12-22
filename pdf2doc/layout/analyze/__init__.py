@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from itertools import pairwise
 
+from pdf2doc.layout.analyze.borderless import find_borderless_tables
 from pdf2doc.layout.analyze.columns import ColumnContent, split_columns
 from pdf2doc.layout.analyze.floats import float_pictures
 from pdf2doc.layout.analyze.pagination import Extent, bottom_margin, page_extent, paginate
@@ -76,12 +77,13 @@ def _flow(
     right: float,
     config: LayoutConfig,
 ) -> list[Block]:
-    """Paragraphs, rules, and in-line pictures of text running between left and
-    right."""
-    paragraphs = build_paragraphs(rows, left, right, config)
+    """Paragraphs, tables without borders, rules, and in-line pictures of text
+    running between left and right."""
+    borderless = find_borderless_tables(rows, config)
+    paragraphs = build_paragraphs(borderless.rows, left, right, config)
     rule_blocks = attach_rules(paragraphs, rules, left, right, config)
     picture_blocks = [PictureBlock(p, left_indent=max(0.0, p.x0 - left)) for p in pictures]
-    return [*paragraphs, *rule_blocks, *picture_blocks]
+    return [*paragraphs, *borderless.tables, *rule_blocks, *picture_blocks]
 
 
 def _columns_block(region: list[ColumnContent], config: LayoutConfig) -> ColumnsBlock:
