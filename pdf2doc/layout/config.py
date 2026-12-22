@@ -73,6 +73,11 @@ class LayoutConfig:
     rule_attach_distance: float = 2.0
     """A rule this close (x font size) below a paragraph becomes its bottom border."""
 
+    # Pictures
+    float_min_rows: int = 1
+    """Fewest lines of text beside a picture for it to float at its PDF position,
+    with the text wrapping around it, instead of taking its own lines."""
+
     # Pagination
     max_bottom_margin: float = 72.0
     """Largest bottom margin taken from the PDF."""
