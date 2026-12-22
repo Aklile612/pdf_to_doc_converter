@@ -8,6 +8,7 @@ import sys
 import time
 from typing import TextIO
 
+import pymupdf
 from tqdm import tqdm
 
 from pdf2doc import __version__
@@ -146,6 +147,11 @@ def main(argv: list[str] | None = None) -> int:
     Returns a process exit code: 0 when every PDF was converted, 1 when any
     failed.
     """
+    # MuPDF writes some of its own diagnostics straight to the real stderr file
+    # descriptor, bypassing Python; left on, they garble the progress bar.
+    pymupdf.TOOLS.mupdf_display_errors(False)
+    pymupdf.TOOLS.mupdf_display_warnings(False)
+
     parser = build_parser()
     args = parser.parse_intermixed_args(argv)
     batch = len(args.inputs) > 1 or os.path.isdir(args.inputs[0])
