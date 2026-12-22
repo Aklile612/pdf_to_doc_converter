@@ -1,17 +1,27 @@
-"""Bordered tables."""
+"""Bordered tables, and side-by-side columns laid out as a table without
+borders."""
 
 from __future__ import annotations
 
 from itertools import pairwise
 
 from docx.enum.table import WD_ROW_HEIGHT_RULE
-from docx.enum.text import WD_LINE_SPACING
 from docx.shared import Pt
 
 from pdf2doc.layout.config import LayoutConfig
-from pdf2doc.layout.model import BodyFont, Margins, TableBlock
-from pdf2doc.layout.render.oxml import cell_text_direction, set_table_indent
+from pdf2doc.layout.model import (
+    BodyFont,
+    ColumnsBlock,
+    Margins,
+    Paragraph,
+    PictureBlock,
+    RuleBlock,
+    TableBlock,
+)
+from pdf2doc.layout.render.graphics import render_picture, render_rule
+from pdf2doc.layout.render.oxml import cell_text_direction, remove_cell_margins, set_table_indent
 from pdf2doc.layout.render.rotated import CELL_DIRECTION
+from pdf2doc.layout.render.spacer import space_above
 from pdf2doc.layout.render.text import render_paragraph, render_runs
 
 
@@ -19,15 +29,7 @@ def render_table(
     document, block: TableBlock, body: BodyFont, margins: Margins, config: LayoutConfig
 ) -> None:
     box = block.table
-    if block.page_break_before or block.space_before >= 1.0:
-        spacer = document.add_paragraph()
-        fmt = spacer.paragraph_format
-        fmt.space_before = Pt(0)
-        fmt.space_after = Pt(0)
-        fmt.line_spacing = Pt(max(block.space_before, 1.0))
-        fmt.line_spacing_rule = WD_LINE_SPACING.EXACTLY
-        fmt.page_break_before = block.page_break_before or None
-
+    space_above(document, block.space_before, block.page_break_before)
     row_count, col_count = len(box.row_edges) - 1, len(box.col_edges) - 1
     table = document.add_table(rows=row_count, cols=col_count)
     table.style = "Table Grid"
@@ -55,3 +57,26 @@ def render_table(
             render_paragraph(target, paragraph, body, config)
         if paragraphs and not target.paragraphs[0].text:
             target._tc.remove(target.paragraphs[0]._p)
+
+
+def render_columns(
+    document, block: ColumnsBlock, body: BodyFont, margins: Margins, config: LayoutConfig
+) -> None:
+    """Lay the columns side by side in one table row without borders, so each
+    keeps its own text and its place on the page."""
+    space_above(document, block.space_before, block.page_break_before)
+    table = document.add_table(rows=1, cols=len(block.columns))
+    table.autofit = False
+    set_table_indent(table, max(0.0, block.columns[0].x0 - margins.left))
+    remove_cell_margins(table)
+    for column, grid, cell in zip(block.columns, table.columns, table.rows[0].cells, strict=True):
+        grid.width = cell.width = Pt(column.x1 - column.x0)
+        for item in column.blocks:
+            if isinstance(item, Paragraph):
+                render_paragraph(cell, item, body, config)
+            elif isinstance(item, PictureBlock):
+                render_picture(cell, item)
+            elif isinstance(item, RuleBlock):
+                render_rule(cell, item)
+        if column.blocks:
+            cell._tc.remove(cell.paragraphs[0]._p)
