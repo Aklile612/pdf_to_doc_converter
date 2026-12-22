@@ -115,7 +115,8 @@ def _bottom_border(paragraph: Paragraph) -> str | None:
 
 def _table(table: Table, indent: str) -> list[str]:
     widths = [_pt(cell.width) for cell in table.rows[0].cells]
-    lines = [f"{indent}TABLE {len(table.rows)}x{len(table.columns)} widths={widths}"]
+    borders = "" if table.style is not None and table.style.name == "Table Grid" else " borderless"
+    lines = [f"{indent}TABLE {len(table.rows)}x{len(table.columns)} widths={widths}{borders}"]
     for row_index, row in enumerate(table.rows):
         for col_index, cell in enumerate(row.cells):
             lines.append(f"{indent}  cell {row_index},{col_index}{_cell_direction(cell)}")
