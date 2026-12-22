@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import BinaryIO, Protocol
 
@@ -31,6 +31,9 @@ class ConversionJob:
     workers: int = 1
     """How many worker processes to convert pages in; 1 keeps it single-process.
     Only the layout engine uses it; the pdf2docx engine ignores it."""
+    on_progress: Callable[[int, int], None] | None = None
+    """Called as pages are extracted, with how many of job.pages are done and
+    the total. Only the layout engine calls it; the pdf2docx engine ignores it."""
 
 
 class Engine(Protocol):
