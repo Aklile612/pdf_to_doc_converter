@@ -8,6 +8,10 @@ include breaking changes.
 ## [Unreleased]
 
 ### Added
+- Pictures with text beside them float at their PDF position, with the text
+  wrapping square around them, instead of taking their own lines and pushing
+  that text below them (and sometimes onto the next page). A picture with text
+  across it stays in line, as before.
 - Friendlier command-line output: a progress bar on standard error while a
   large PDF converts (and, with several PDFs, one for the batch too), left out
   when it is not a terminal; `--quiet`, which drops the bar and the per-file
