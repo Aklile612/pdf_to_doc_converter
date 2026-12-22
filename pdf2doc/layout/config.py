@@ -78,6 +78,23 @@ class LayoutConfig:
     """Fewest lines of text beside a picture for it to float at its PDF position,
     with the text wrapping around it, instead of taking its own lines."""
 
+    # Columns
+    column_min_gutter: float = 4.0
+    """Narrowest strip, free of text from top to bottom, that separates two
+    columns. Scanned pages are often slightly skewed, which narrows the strip
+    that stays clear all the way down."""
+    column_min_lines: int = 3
+    """Fewest lines each column needs; fewer side by side are tab-separated
+    text on shared lines instead."""
+    column_min_width: float = 12.0
+    """Narrowest column (x font size). Narrower runs of text beside each other,
+    such as dates beside job titles, are tab-separated text on shared lines."""
+    column_edge_gap: float = 0.75
+    """A line at the top or bottom of a column, with no other column beside it,
+    that is further than this (x font size) from the rest of its column but
+    no further from the text just above or below the columns, belongs to that
+    text."""
+
     # Pagination
     max_bottom_margin: float = 72.0
     """Largest bottom margin taken from the PDF."""
