@@ -83,6 +83,34 @@ def article(directory: Path) -> str:
     return build_pdf(directory, draw, name="article.pdf")
 
 
+def borderless(directory: Path) -> str:
+    """A heading over a table without borders: a bold header row, a text
+    column, and right-aligned number columns, with a line that wraps inside a
+    cell; then a paragraph."""
+    rows = (
+        ("Item", "Description", "Qty", "Price"),
+        ("A-1", "Steel bolt, zinc plated", "40", "0.35"),
+        ("", "and threaded to M6", "", ""),
+        ("B-7", "Washer", "120", "0.05"),
+        ("C-2", "Hex nut", "80", "0.12"),
+    )
+
+    def draw(page: pymupdf.Page, _: int) -> None:
+        page.insert_text((LEFT, 90), "Parts list", fontname="hebo", fontsize=14)
+        for i, (item, description, qty, price) in enumerate(rows):
+            y, font = 120 + i * 14, "hebo" if i == 0 else "helv"
+            page.insert_text((LEFT, y), item, fontname=font, fontsize=10)
+            page.insert_text((LEFT + 70, y), description, fontname=font, fontsize=10)
+            for x1, number in ((LEFT + 330, qty), (LEFT + 400, price)):
+                if number:
+                    x = x1 - text_width(number, font, 10)
+                    page.insert_text((x, y), number, fontname=font, fontsize=10)
+        for i, line in enumerate(wrap(LOREM, RIGHT - LEFT, size=10)):
+            page.insert_text((LEFT, 220 + i * 13), line, fontsize=10)
+
+    return build_pdf(directory, draw, name="borderless.pdf")
+
+
 def columns(directory: Path) -> str:
     """A centred title over two columns of wrapped text whose lines are not
     level with each other, then a paragraph across the page."""
@@ -185,6 +213,7 @@ def multipage(directory: Path) -> str:
 
 SAMPLES: dict[str, Callable[[Path], str]] = {
     "article": article,
+    "borderless": borderless,
     "columns": columns,
     "figure": figure,
     "multipage": multipage,
