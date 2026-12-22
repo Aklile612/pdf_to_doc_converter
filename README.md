@@ -270,8 +270,9 @@ The layout engine is new. It does not yet handle:
   lines, not Word columns.
 - **Tables without borders**: only tables with drawn borders become Word
   tables.
-- **Floating images and text boxes**: they are placed inline, in reading
-  order.
+- **Text boxes and pictures under text**: a picture with text beside it
+  floats at its PDF position, and the text wraps around it. A picture with
+  text across it, and text boxes, are placed inline, in reading order.
 - **Headers and footers**: repeated page headers and footers stay in the body
   text.
 - **Rotated or vertical text**: text turned 90 or 270 degrees (side labels,
