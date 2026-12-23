@@ -71,6 +71,9 @@ include breaking changes.
   upright.
 
 ### Fixed
+- Text in a table cell whose outer side the PDF leaves undrawn is no longer
+  lost. With PyMuPDF 1.x (as on Python 3.10) such cells were left out of the
+  table, and their text dropped.
 - `--ocr auto` now reads scanned pages it used to leave as images: those with a
   page number, Bates number, or notice in the margins, a diagonal watermark, or
   a hidden text layer that cannot be reused, and those stored as strips or
