@@ -31,6 +31,12 @@ def _grid(page, width=0.5, xs=XS, ys=YS):
         page.draw_line((xs[0], y), (xs[-1], y), width=width)
 
 
+def _header_fill(page):
+    """Shade the header row across the table. A fill draws no line, but its
+    edges let PyMuPDF 1.x find cells whose outer side has none."""
+    page.draw_rect(pymupdf.Rect(XS[0], YS[0], XS[-1], YS[1]), color=None, fill=(0.85,) * 3)
+
+
 def _cell(table, row, col):
     return next(cell for cell in table.cells if (cell.row, cell.col) == (row, col))
 
@@ -53,6 +59,7 @@ def test_each_side_takes_the_width_and_color_of_its_line():
 
 def test_side_without_a_line_has_no_border():
     def draw(page):
+        _header_fill(page)
         for y in YS:
             page.draw_line((XS[0], y), (XS[-1], y), width=0.5)
         for x in XS[1:-1]:
@@ -67,6 +74,7 @@ def test_side_without_a_line_has_no_border():
 
 def test_side_with_a_line_along_less_than_half_of_it_has_no_border():
     def draw(page):
+        _header_fill(page)
         for y in YS:
             page.draw_line((XS[0], y), (XS[-1], y), width=0.5)
         for x in XS[1:]:
@@ -199,3 +207,19 @@ def test_vertical_text_inside_a_table_in_a_cell_goes_to_the_inner_cell():
     assert _cell(inner, 0, 0).rotation == 90
     assert _text(_cell(inner, 0, 0)) == "Up"
     assert _cell(table, 1, 1).rotation == 0
+
+
+def test_text_in_a_slot_of_the_grid_with_open_sides_is_kept_in_a_cell():
+    def draw(page):
+        for y in YS[:3]:
+            page.draw_line((XS[0], y), (XS[-1], y), width=0.5)
+        page.draw_line((XS[0], YS[3]), (XS[2], YS[3]), width=0.5)
+        for x in XS[:3]:
+            page.draw_line((x, YS[0]), (x, YS[-1]), width=0.5)
+        page.draw_line((XS[3], YS[0]), (XS[3], YS[2]), width=0.5)
+
+    corner = _cell(_table(draw), 2, 2)
+
+    assert _text(corner) == "r2c2"
+    assert corner.right is None and corner.bottom is None
+    assert corner.left == corner.top == Border(0.5, None)
