@@ -83,10 +83,12 @@ def _build(
     if len(col_edges) < 2 or len(row_edges) < 2:
         return None
     snapped_cols, snapped_rows = _snap_outer_edges(col_edges, row_edges, *edges)
+    grid = (snapped_cols, snapped_rows)
+    placed = [_snap_box(box, (col_edges, row_edges), grid, config) for box in boxes]
+    placed += _uncovered(placed, grid, config)
     cells = []
-    for box in boxes:
-        snapped = _snap_box(box, (col_edges, row_edges), (snapped_cols, snapped_rows), config)
-        cell = _table_cell(snapped, snapped_cols, snapped_rows, spans)
+    for box in placed:
+        cell = _table_cell(box, snapped_cols, snapped_rows, spans)
         held = [b for b in inner if _box_in(b, box, margin)]
         nested = _build(held, spans, edges, fills, config) if held else None
         if nested is not None:
@@ -104,6 +106,28 @@ def _build(
     )
     _style(table, edges, fills, config)
     return table
+
+
+def _uncovered(
+    boxes: list[Box], grid: tuple[list[float], list[float]], config: LayoutConfig
+) -> list[Box]:
+    """A box for each slot of the grid that no box covers, so its text is not
+    lost. PyMuPDF 1.x leaves out cells with an outer side the PDF does not
+    draw."""
+    cols, rows = grid
+    covered = set()
+    for x0, y0, x1, y1 in boxes:
+        c0, c1 = _nearest(cols, x0), _nearest(cols, x1)
+        r0, r1 = _nearest(rows, y0), _nearest(rows, y1)
+        covered.update((r, c) for r in range(r0, r1) for c in range(c0, c1))
+    return [
+        (cols[c], rows[r], cols[c + 1], rows[r + 1])
+        for r in range(len(rows) - 1)
+        for c in range(len(cols) - 1)
+        if (r, c) not in covered
+        and cols[c + 1] - cols[c] >= config.min_cell_side
+        and rows[r + 1] - rows[r] >= config.min_cell_side
+    ]
 
 
 def _box_in(box: Box, other: Box, margin: float) -> bool:
