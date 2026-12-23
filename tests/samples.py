@@ -174,6 +174,46 @@ def rotated(directory: Path) -> str:
     return build_pdf(directory, draw, name="rotated.pdf")
 
 
+STYLED_XS = (LEFT, LEFT + 60, LEFT + 180, LEFT + 300, LEFT + 420)
+STYLED_YS = (100, 124, 148, 220, 244)
+"""Grid of the styled_table sample."""
+
+
+def styled_table(directory: Path) -> str:
+    """A table with a grey header row, a yellow cell, thick blue lines along
+    its top and bottom, no lines down its outer sides, a vertical header, and
+    a table inside a cell."""
+    xs, ys = STYLED_XS, STYLED_YS
+
+    def draw(page: pymupdf.Page, _: int) -> None:
+        page.draw_rect(pymupdf.Rect(xs[0], ys[0], xs[-1], ys[1]), color=None, fill=(0.85,) * 3)
+        page.draw_rect(pymupdf.Rect(xs[3], ys[3], xs[4], ys[4]), color=None, fill=(1, 1, 0.6))
+        for y in (ys[0], ys[-1]):
+            page.draw_line((xs[0], y), (xs[-1], y), width=2, color=(0, 0, 0.6))
+        for y in ys[1:-1]:
+            page.draw_line((xs[0], y), (xs[-1], y), width=0.5)
+        for x in xs[1:-1]:
+            page.draw_line((x, ys[0]), (x, ys[-1]), width=0.5)
+        for x, text in zip(xs[1:], ("Name", "Role", "Notes"), strict=False):
+            page.insert_text((x + 5, ys[0] + 16), text, fontsize=10, fontname="hebo")
+        page.insert_text((xs[0] + 20, ys[3] - 5), "Group A", fontsize=10, rotate=90)
+        rows = (("Ann", "Lead", "Plans"), ("Bob", "Dev", ""), ("Cy", "QA", "Tests"))
+        for r, row in enumerate(rows):
+            for x, text in zip(xs[1:], row, strict=False):
+                if text:
+                    page.insert_text((x + 5, ys[r + 1] + 16), text, fontsize=10)
+        inner_xs = (xs[3] + 8, xs[3] + 60, xs[3] + 112)
+        inner_ys = (ys[2] + 10, ys[2] + 30, ys[2] + 50)
+        for y in inner_ys:
+            page.draw_line((inner_xs[0], y), (inner_xs[-1], y), width=0.5)
+        for x in inner_xs:
+            page.draw_line((x, inner_ys[0]), (x, inner_ys[-1]), width=0.5)
+        for i, text in enumerate(("k1", "v1", "k2", "v2")):
+            page.insert_text((inner_xs[i % 2] + 4, inner_ys[i // 2] + 14), text, fontsize=9)
+
+    return build_pdf(directory, draw, name="styled_table.pdf")
+
+
 def figure(directory: Path) -> str:
     """A title, a picture with wrapped text beside it, and a full-width
     paragraph below the picture."""
@@ -219,5 +259,6 @@ SAMPLES: dict[str, Callable[[Path], str]] = {
     "multipage": multipage,
     "resume": resume,
     "rotated": rotated,
+    "styled_table": styled_table,
     "table": table,
 }
