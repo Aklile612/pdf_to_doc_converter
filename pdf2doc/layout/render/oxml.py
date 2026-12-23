@@ -6,9 +6,9 @@ from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import nsdecls, qn
 from docx.shared import Pt
 
-from pdf2doc.layout.model import Rule
+from pdf2doc.layout.model import Border, Rule
 
-# Word rejects documents whose pPr/tblPr children are out of schema order, so
+# Word rejects documents whose pPr/tblPr/tcPr children are out of schema order, so
 # hand-built elements are inserted before whichever of these already exist.
 _PPR_AFTER_BORDER = (
     "w:shd", "w:tabs", "w:suppressAutoHyphens", "w:kinsoku", "w:wordWrap",
@@ -29,13 +29,19 @@ _TBLPR_AFTER_INDENT = (
     "w:tblDescription", "w:tblPrChange",
 )  # fmt: skip
 _TBLPR_AFTER_CELL_MARGINS = _TBLPR_AFTER_INDENT[_TBLPR_AFTER_INDENT.index("w:tblLook") :]
+_TCPR_AFTER_BORDERS = (
+    "w:shd", "w:noWrap", "w:tcMar", "w:textDirection", "w:tcFitText", "w:vAlign",
+    "w:hideMark", "w:headers", "w:cellIns", "w:cellDel", "w:cellMerge", "w:tcPrChange",
+)  # fmt: skip
+_TCPR_AFTER_SHADING = _TCPR_AFTER_BORDERS[_TCPR_AFTER_BORDERS.index("w:noWrap") :]
+_TCPR_AFTER_DIRECTION = _TCPR_AFTER_BORDERS[_TCPR_AFTER_BORDERS.index("w:tcFitText") :]
 
 
 def bottom_border(paragraph, rule: Rule, space: float) -> None:
     """Draw rule as the paragraph's bottom border, space points below its text."""
     border = OxmlElement("w:bottom")
     border.set(qn("w:val"), "single")
-    border.set(qn("w:sz"), str(min(96, max(2, round(rule.thickness * 8)))))
+    border.set(qn("w:sz"), _eighths(rule.thickness))
     border.set(qn("w:space"), str(round(space)))
     border.set(qn("w:color"), rule.color or "auto")
     borders = OxmlElement("w:pBdr")
@@ -62,7 +68,34 @@ def cell_text_direction(cell, value: str) -> None:
     "tbRl" (top-to-bottom)."""
     element = OxmlElement("w:textDirection")
     element.set(qn("w:val"), value)
-    cell._tc.get_or_add_tcPr().append(element)
+    cell._tc.get_or_add_tcPr().insert_element_before(element, *_TCPR_AFTER_DIRECTION)
+
+
+def cell_borders(tc, sides: dict[str, Border | None]) -> None:
+    """Draw a line along each side of the cell element tc ("top", "left",
+    "bottom" or "right") that has a Border."""
+    borders = OxmlElement("w:tcBorders")
+    for side in ("top", "left", "bottom", "right"):
+        border = sides.get(side)
+        if border is None:
+            continue
+        element = OxmlElement(f"w:{side}")
+        element.set(qn("w:val"), "single")
+        element.set(qn("w:sz"), _eighths(border.width))
+        element.set(qn("w:space"), "0")
+        element.set(qn("w:color"), border.color or "auto")
+        borders.append(element)
+    if len(borders):
+        tc.get_or_add_tcPr().insert_element_before(borders, *_TCPR_AFTER_BORDERS)
+
+
+def cell_shading(tc, color: str) -> None:
+    """Fill the background of the cell element tc with color (hex RGB)."""
+    element = OxmlElement("w:shd")
+    element.set(qn("w:val"), "clear")
+    element.set(qn("w:color"), "auto")
+    element.set(qn("w:fill"), color)
+    tc.get_or_add_tcPr().insert_element_before(element, *_TCPR_AFTER_SHADING)
 
 
 def set_table_indent(table, indent: float) -> None:
@@ -104,6 +137,11 @@ def anchored(inline, x: float, y: float, gap_left: float, gap_right: float):
     anchor.insert(3, inline.extent)
     anchor.extend(list(inline))
     return anchor
+
+
+def _eighths(points: float) -> str:
+    """A line width in the eighths of a point Word stores, within its limits."""
+    return str(min(96, max(2, round(points * 8))))
 
 
 def half_point(size: float) -> float:
