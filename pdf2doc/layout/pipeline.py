@@ -98,7 +98,7 @@ def _all_spans(content: PageContent) -> Iterator[Span]:
     """Every span on the page, including the text inside table cells."""
     yield from content.spans
     for table in content.tables:
-        for cell in table.cells:
+        for cell in table.all_cells():
             yield from cell.spans
 
 
