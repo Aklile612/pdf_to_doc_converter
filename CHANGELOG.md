@@ -8,6 +8,12 @@ include breaking changes.
 ## [Unreleased]
 
 ### Added
+- Tables keep more of their look. Each side of a cell keeps the width and
+  color of the line drawn along it, and a side the PDF leaves undrawn has none,
+  instead of every table getting the same thin grid. Cells keep their shading.
+  A table drawn inside a cell becomes a table in that cell, instead of its text
+  being repeated in the cell and the table following the outer one. Column
+  widths are kept in LibreOffice too.
 - Tables without borders become Word tables without borders, with one row per
   line and each column aligned as in the PDF. A table is text lined up in three
   or more columns over three or more lines; bullet and numbered lists, two
