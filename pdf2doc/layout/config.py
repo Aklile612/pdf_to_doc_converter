@@ -23,6 +23,11 @@ class LayoutConfig:
     """Table grid lines closer than this are the same line."""
     min_cell_side: float = 3.0
     """Table cells narrower or shorter than this are border slivers, not cells."""
+    min_border_cover: float = 0.5
+    """Share of a cell's side that drawn lines must cover for the side to get
+    a border. Word draws a side whole or not at all."""
+    min_shading_cover: float = 0.5
+    """Share of a cell that a filled rectangle must cover to shade it."""
     min_image_side: float = 4.0
     """Images smaller than this on either side are ignored."""
     image_dpi: int = 150

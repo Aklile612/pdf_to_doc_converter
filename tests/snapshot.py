@@ -115,14 +115,41 @@ def _bottom_border(paragraph: Paragraph) -> str | None:
 
 def _table(table: Table, indent: str) -> list[str]:
     widths = [_pt(cell.width) for cell in table.rows[0].cells]
-    borders = "" if table.style is not None and table.style.name == "Table Grid" else " borderless"
+    drawn = table._tbl.xpath(".//w:tcBorders")
+    borders = "" if drawn else " borderless"
     lines = [f"{indent}TABLE {len(table.rows)}x{len(table.columns)} widths={widths}{borders}"]
     for row_index, row in enumerate(table.rows):
         for col_index, cell in enumerate(row.cells):
-            lines.append(f"{indent}  cell {row_index},{col_index}{_cell_direction(cell)}")
+            style = f"{_cell_style(cell)}{_cell_direction(cell)}"
+            lines.append(f"{indent}  cell {row_index},{col_index}{style}")
             for item in cell.iter_inner_content():
                 lines.extend(_describe(item, indent + "    "))
     return lines
+
+
+def _cell_style(cell) -> str:
+    """The cell's lines as side, width, and color if not black (e.g.
+    "T2#000099"), and its shading."""
+    ppr = cell._tc.tcPr
+    if ppr is None:
+        return ""
+    text = ""
+    borders = ppr.find(qn("w:tcBorders"))
+    if borders is not None:
+        sides = []
+        for side in borders:
+            name = side.tag.rsplit("}", 1)[1][0].upper()
+            color = side.get(qn("w:color"))
+            sides.append(f"{name}{int(side.get(qn('w:sz'))) / 8:g}" + _color(color))
+        text += " lines=" + ",".join(sides)
+    shading = ppr.find(qn("w:shd"))
+    if shading is not None:
+        text += f" shade={shading.get(qn('w:fill'))}"
+    return text
+
+
+def _color(color: str | None) -> str:
+    return "" if color in (None, "auto") else f"#{color}"
 
 
 def _cell_direction(cell) -> str:

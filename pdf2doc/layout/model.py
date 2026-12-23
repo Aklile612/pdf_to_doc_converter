@@ -7,6 +7,7 @@ origin at the top-left of the page.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -93,9 +94,18 @@ class FloatingPicture:
     """Space kept free between the picture and text on its right."""
 
 
+@dataclass(frozen=True)
+class Border:
+    """A line drawn along one side of a table cell."""
+
+    width: float
+    color: str | None
+    """Hex RGB, or None for black."""
+
+
 @dataclass
 class TableCell:
-    """One (possibly merged) cell of a bordered table."""
+    """One (possibly merged) cell of a table."""
 
     row: int
     col: int
@@ -109,11 +119,20 @@ class TableCell:
     rotation: int = 0
     """Set when the cell's text is vertical, so it is drawn reading in that
     direction (see Span.rotation); 0 is the usual horizontal cell."""
+    top: Border | None = None
+    left: Border | None = None
+    bottom: Border | None = None
+    right: Border | None = None
+    """The lines drawn along the cell's sides; None where the PDF draws none."""
+    shading: str | None = None
+    """Hex RGB of the cell's background, or None for none."""
+    tables: list[TableBox] = field(default_factory=list)
+    """Tables drawn inside the cell. Their text is not among spans."""
 
 
 @dataclass
 class TableBox:
-    """A bordered table: grid edges and its cells."""
+    """A table: grid edges and its cells."""
 
     x0: float
     y0: float
@@ -122,6 +141,13 @@ class TableBox:
     col_edges: list[float]
     row_edges: list[float]
     cells: list[TableCell]
+
+    def all_cells(self) -> Iterator[TableCell]:
+        """Every cell, including those of the tables inside cells."""
+        for cell in self.cells:
+            yield cell
+            for table in cell.tables:
+                yield from table.all_cells()
 
 
 @dataclass
@@ -253,7 +279,8 @@ class Paragraph:
 @dataclass
 class TableBlock:
     table: TableBox
-    cells: dict[tuple[int, int], list[Paragraph]]
+    cells: dict[tuple[int, int], list[Paragraph | TableBlock]]
+    """Each cell's paragraphs and the tables inside it, from top to bottom."""
     space_before: float = 0.0
     page_break_before: bool = False
     bordered: bool = True

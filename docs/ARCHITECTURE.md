@@ -84,8 +84,8 @@ PDF page ──extract──► PageContent ──analyze──► PageLayout �
 | `layout/fonts.py` | PDF font name → Word font family, bold/italic, icon and symbol fonts. |
 | `layout/geometry.py` | Small shared geometry helpers. |
 | `layout/extract/text.py` | Text spans, split at link boundaries; markers for icon-only links; rotated and vertical text as separate lines. |
-| `layout/extract/drawings.py` | Horizontal rules, underlines, and the strokes that outline tables. |
-| `layout/extract/tables.py` | Bordered tables: grid, merged cells, and the text in each cell. |
+| `layout/extract/drawings.py` | Horizontal rules, underlines, the strokes that outline tables (with the line each draws), and the filled rectangles that shade cells. |
+| `layout/extract/tables.py` | Tables drawn with lines: grid, merged cells, the text in each cell, the line along each side, shading, and tables inside cells. |
 | `layout/extract/images.py` | Raster images. |
 | `layout/extract/scan.py` | Decides whether a page is a scan, from the images that cover it (one, or touching strips) and the text drawn on it; finds the stamps in its margins. |
 | `layout/extract/ocr.py` | Optional Tesseract OCR turns a scanned page upright and reads it as positioned text spans at shared sizes, with spacing that matches the scan's widths. It can also reuse an embedded OCR text layer, grouping it by line and retaining the raster when that text is sparse. |
@@ -98,12 +98,12 @@ PDF page ──extract──► PageContent ──analyze──► PageLayout �
 | `layout/analyze/columns.py` | Side-by-side columns: finds the gutters between them and gives each column its own lines, pictures, and rules. |
 | `layout/analyze/floats.py` | Pictures with text beside them → floating, anchored to the first line beside them. |
 | `layout/analyze/rules.py` | Rules → paragraph bottom borders or standalone rule blocks. |
-| `layout/analyze/tables.py` | Paragraphs inside each table cell. |
+| `layout/analyze/tables.py` | Paragraphs and tables inside each table cell. |
 | `layout/analyze/spacing.py` | Space-before for each block, so it lands at its PDF position. |
 | `layout/analyze/pagination.py` | Page extents, bottom margin, hard breaks, joining split paragraphs. |
 | `layout/render/document.py` | Document defaults, fonts, page geometry, properties, reproducible save. |
 | `layout/render/text.py` | Paragraphs, runs, and hyperlinks. |
-| `layout/render/table.py` | Tables with or without borders, and columns as a one-row table without borders. |
+| `layout/render/table.py` | Tables with or without borders, each cell's lines and shading, tables inside cells, and columns as a one-row table without borders. |
 | `layout/render/spacer.py` | Empty paragraphs that hold the space above a table, keep Word from joining two tables, and end a cell that ends with a table. |
 | `layout/render/graphics.py` | Pictures (inline, or floating at their PDF position) and standalone rules. |
 | `layout/render/rotated.py` | Rotated and vertical text, in a one-cell table with a text direction. |

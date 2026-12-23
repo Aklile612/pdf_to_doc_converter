@@ -8,6 +8,12 @@ include breaking changes.
 ## [Unreleased]
 
 ### Added
+- Tables keep more of their look. Each side of a cell keeps the width and
+  color of the line drawn along it, and a side the PDF leaves undrawn has none,
+  instead of every table getting the same thin grid. Cells keep their shading.
+  A table drawn inside a cell becomes a table in that cell, instead of its text
+  being repeated in the cell and the table following the outer one. Column
+  widths are kept in LibreOffice too.
 - Tables without borders become Word tables without borders, with one row per
   line and each column aligned as in the PDF. A table is text lined up in three
   or more columns over three or more lines; bullet and numbered lists, two
@@ -65,6 +71,9 @@ include breaking changes.
   upright.
 
 ### Fixed
+- Text in a table cell whose outer side the PDF leaves undrawn is no longer
+  lost. With PyMuPDF 1.x (as on Python 3.10) such cells were left out of the
+  table, and their text dropped.
 - `--ocr auto` now reads scanned pages it used to leave as images: those with a
   page number, Bates number, or notice in the margins, a diagonal watermark, or
   a hidden text layer that cannot be reused, and those stored as strips or
